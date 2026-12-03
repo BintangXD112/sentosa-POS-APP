@@ -1,16 +1,33 @@
 import { create } from 'zustand';
 
 export type AccentColor = 'emerald' | 'blue' | 'violet' | 'amber';
+export type ColorMode = 'light' | 'dark';
 
 interface ThemeState {
+  colorMode: ColorMode;
   accentColor: AccentColor;
   compactMode: boolean;
+  setColorMode: (mode: ColorMode) => void;
+  toggleColorMode: () => void;
   setAccentColor: (color: AccentColor) => void;
   setCompactMode: (compact: boolean) => void;
 }
 
+const MODE_STORAGE_KEY = 'pos_color_mode';
 const COLOR_STORAGE_KEY = 'pos_accent_color';
 const COMPACT_STORAGE_KEY = 'pos_compact_mode';
+
+const getInitialMode = (): ColorMode => {
+  try {
+    const saved = localStorage.getItem(MODE_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') {
+      return saved;
+    }
+  } catch (e) {
+    console.error('Failed to load color mode from storage', e);
+  }
+  return 'light';
+};
 
 const getInitialColor = (): AccentColor => {
   try {
@@ -33,26 +50,53 @@ const getInitialCompact = (): boolean => {
   }
 };
 
-export const applyThemeToDom = (color: AccentColor, compact: boolean) => {
+export const applyThemeToDom = (mode: ColorMode, color: AccentColor, compact: boolean) => {
   if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-theme', color);
+    const root = document.documentElement;
+    root.setAttribute('data-mode', mode);
+    root.setAttribute('data-theme', color);
     if (compact) {
-      document.documentElement.setAttribute('data-compact', 'true');
+      root.setAttribute('data-compact', 'true');
     } else {
-      document.documentElement.removeAttribute('data-compact');
+      root.removeAttribute('data-compact');
     }
   }
 };
 
 export const useThemeStore = create<ThemeState>((set) => {
+  const initialMode = getInitialMode();
   const initialColor = getInitialColor();
   const initialCompact = getInitialCompact();
 
-  applyThemeToDom(initialColor, initialCompact);
+  applyThemeToDom(initialMode, initialColor, initialCompact);
 
   return {
+    colorMode: initialMode,
     accentColor: initialColor,
     compactMode: initialCompact,
+    setColorMode: (mode: ColorMode) => {
+      try {
+        localStorage.setItem(MODE_STORAGE_KEY, mode);
+      } catch (e) {
+        console.error(e);
+      }
+      set((state) => {
+        applyThemeToDom(mode, state.accentColor, state.compactMode);
+        return { colorMode: mode };
+      });
+    },
+    toggleColorMode: () => {
+      set((state) => {
+        const nextMode: ColorMode = state.colorMode === 'light' ? 'dark' : 'light';
+        try {
+          localStorage.setItem(MODE_STORAGE_KEY, nextMode);
+        } catch (e) {
+          console.error(e);
+        }
+        applyThemeToDom(nextMode, state.accentColor, state.compactMode);
+        return { colorMode: nextMode };
+      });
+    },
     setAccentColor: (color: AccentColor) => {
       try {
         localStorage.setItem(COLOR_STORAGE_KEY, color);
@@ -60,7 +104,7 @@ export const useThemeStore = create<ThemeState>((set) => {
         console.error(e);
       }
       set((state) => {
-        applyThemeToDom(color, state.compactMode);
+        applyThemeToDom(state.colorMode, color, state.compactMode);
         return { accentColor: color };
       });
     },
@@ -71,7 +115,7 @@ export const useThemeStore = create<ThemeState>((set) => {
         console.error(e);
       }
       set((state) => {
-        applyThemeToDom(state.accentColor, compact);
+        applyThemeToDom(state.colorMode, state.accentColor, compact);
         return { compactMode: compact };
       });
     },

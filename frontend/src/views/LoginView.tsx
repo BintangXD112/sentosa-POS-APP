@@ -3,7 +3,6 @@ import {
   Store,
   Lock,
   User,
-  ArrowRight,
   Eye,
   EyeOff,
   ShieldCheck,
@@ -12,9 +11,12 @@ import {
   CheckCircle2,
   Clock,
   X,
-  AlertCircle
+  AlertCircle,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { useThemeStore } from '../store/themeStore';
 
 interface LoginViewProps {
   onForgotPassword: () => void;
@@ -28,7 +30,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
   const [error, setError] = useState<string | null>(null);
   const [rememberMe, setRememberMe] = useState(true);
 
-  // 2FA State
   const [is2FA, setIs2FA] = useState(false);
   const [challengeToken, setChallengeToken] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
@@ -40,6 +41,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
   const [resendNotice, setResendNotice] = useState<string | null>(null);
 
   const { setAuth, sessionExpiredReason, setSessionExpiredReason } = useAuthStore();
+  const { colorMode, toggleColorMode } = useThemeStore();
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -51,8 +53,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username || !password) {
-      setError('Username dan password wajib diisi.');
+    if (!username.trim() || !password) {
+      setError('Username dan kata sandi wajib diisi.');
       return;
     }
     setLoading(true);
@@ -67,13 +69,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
           'X-Device-Token': storedDeviceToken,
         },
         body: JSON.stringify({
-          username,
+          username: username.trim(),
           password,
           device_token: storedDeviceToken,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Login gagal');
+      if (!res.ok) throw new Error(data.error || 'Username atau kata sandi salah.');
 
       if (data.require_2fa) {
         setChallengeToken(data.challenge_token);
@@ -85,7 +87,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
         setAuth(data.token, data.user, rememberMe);
       }
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Gagal terhubung ke server.');
     } finally {
       setLoading(false);
     }
@@ -123,7 +125,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Verifikasi 2FA gagal');
+      if (!res.ok) throw new Error(data.error || 'Kode verifikasi tidak valid.');
 
       if (data.device_token) {
         localStorage.setItem('sentosa_device_token', data.device_token);
@@ -131,7 +133,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
 
       setAuth(data.token, data.user, trustDevice);
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Verifikasi gagal.');
     } finally {
       setVerifying2FA(false);
     }
@@ -161,82 +163,107 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#080d14] flex flex-col justify-center items-center p-4 relative overflow-hidden select-none">
-      {/* Background Dot Texture */}
-      <div className="absolute inset-0 bg-dot-pattern opacity-40 pointer-events-none" />
+    <main className="min-h-screen bg-[var(--app-bg)] flex flex-col justify-center items-center p-4 relative">
+      <div className="absolute top-4 right-4">
+        <button
+          type="button"
+          onClick={toggleColorMode}
+          aria-label={colorMode === 'light' ? 'Aktifkan mode gelap' : 'Aktifkan mode terang'}
+          className="btn-secondary px-3 flex items-center gap-2 text-xs"
+        >
+          {colorMode === 'light' ? (
+            <>
+              <Moon className="w-4 h-4" aria-hidden="true" />
+              <span>Gelap</span>
+            </>
+          ) : (
+            <>
+              <Sun className="w-4 h-4" aria-hidden="true" />
+              <span>Terang</span>
+            </>
+          )}
+        </button>
+      </div>
 
-      <div className="relative z-10 w-full max-w-sm">
-        {/* Brand Header */}
-        <div className="flex flex-col items-center mb-6">
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-3 shadow-md shadow-emerald-950/40">
-            <Store className="w-6 h-6" />
+      <div className="w-full max-w-sm">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-11 h-11 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
+            <Store className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h1 className="text-xl font-bold text-white tracking-tight">Sentosa POS</h1>
-          <p className="text-slate-400 text-xs mt-0.5">Platform Manajemen & Kasir Retail SaaS</p>
+          <div>
+            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">Sentosa POS</h1>
+            <p className="text-xs text-[var(--text-muted)]">Sistem Kasir &amp; Inventaris Multi-Cabang</p>
+          </div>
         </div>
 
-        {/* 2FA Challenge Modal Screen */}
         {is2FA ? (
-          <div className="bg-[#0e1520] border border-white/[0.08] rounded-2xl p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="surface-card rounded-xl p-6">
             <div className="flex items-center gap-2.5 mb-3">
-              <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                <ShieldCheck className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-white">Verifikasi Dua Faktor (2FA)</h2>
-                <span className="text-[10px] text-emerald-400 font-mono font-medium">Perangkat Baru Terdeteksi</span>
+                <h2 className="text-base font-bold text-[var(--text-primary)]">Verifikasi Dua Faktor</h2>
+                <p className="text-xs text-[var(--text-muted)]">Perangkat baru terdeteksi</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed mb-4">
-              Masukkan kode verifikasi 6 digit yang dikirimkan ke email <strong className="text-white font-mono">{maskedEmail}</strong>.
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed mb-4">
+              Masukkan kode 6 digit yang dikirim ke{' '}
+              <strong className="text-[var(--text-primary)] font-mono">{maskedEmail}</strong>.
             </p>
 
             {error && (
-              <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
 
             {resendNotice && (
-              <div className="mb-4 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-300 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              <div
+                role="status"
+                className="mb-4 p-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-text)] text-xs flex items-start gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{resendNotice}</span>
               </div>
             )}
 
             <form onSubmit={handleVerify2FA} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5" htmlFor="2fa-code-input">
-                  Kode Verifikasi 6-Digit
+                <label className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5" htmlFor="2fa-code-input">
+                  Kode Verifikasi 6 Digit
                 </label>
                 <input
                   id="2fa-code-input"
                   type="text"
+                  inputMode="numeric"
                   maxLength={6}
                   autoFocus
                   autoComplete="one-time-code"
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
                   placeholder="000000"
-                  className="w-full text-center tracking-[10px] text-2xl font-bold font-mono py-2.5 bg-[#080d15] border border-white/10 focus:border-emerald-500/60 rounded-lg text-white focus:outline-none transition-colors"
+                  className="input-field w-full text-center tracking-[0.5em] text-xl font-bold font-mono px-3"
                 />
               </div>
 
-              {/* 30-day Trusted Device Toggle */}
-              <div className="p-3 bg-[#080d15] border border-white/[0.06] rounded-xl flex items-start gap-2.5">
+              <div className="p-3 surface-inset rounded-lg flex items-start gap-2.5">
                 <input
                   id="trust-device-check"
                   type="checkbox"
                   checked={trustDevice}
                   onChange={(e) => setTrustDevice(e.target.checked)}
-                  className="w-4 h-4 mt-0.5 rounded text-emerald-600 bg-[#0e1520] border-white/20 focus:ring-emerald-500 cursor-pointer"
+                  className="w-4 h-4 mt-0.5 accent-[var(--accent)]"
                 />
-                <label htmlFor="trust-device-check" className="text-xs text-slate-300 leading-tight cursor-pointer">
-                  <span className="font-semibold text-white block">Ingat perangkat ini (30 Hari)</span>
-                  <span className="text-[11px] text-slate-400">
-                    Bebas kode 2FA di perangkat ini selama 30 hari ke depan.
+                <label htmlFor="trust-device-check" className="text-xs text-[var(--text-secondary)] leading-snug">
+                  <span className="font-semibold text-[var(--text-primary)] block">Ingat perangkat ini selama 30 hari</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    Tidak perlu memasukkan kode OTP lagi di browser ini.
                   </span>
                 </label>
               </div>
@@ -244,22 +271,22 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
               <button
                 type="submit"
                 disabled={verifying2FA || otpCode.length !== 6}
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg flex items-center justify-center gap-2 shadow-md shadow-emerald-950/40 transition-colors cursor-pointer"
+                className="btn-primary w-full text-sm flex items-center justify-center gap-2"
               >
-                {verifying2FA ? <span>Memverifikasi Kode...</span> : <span>Verifikasi & Masuk</span>}
+                {verifying2FA ? 'Memverifikasi...' : 'Verifikasi & Masuk'}
               </button>
             </form>
 
-            <div className="mt-4 pt-3 border-t border-white/[0.07] flex items-center justify-between text-xs">
+            <div className="mt-4 pt-3 border-t border-[var(--line-subtle)] flex items-center justify-between text-xs">
               <button
                 type="button"
                 onClick={() => {
                   setIs2FA(false);
                   setError(null);
                 }}
-                className="text-slate-400 hover:text-white transition-colors flex items-center gap-1 cursor-pointer font-medium"
+                className="min-h-[44px] px-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1.5 font-medium"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Ganti Akun</span>
               </button>
 
@@ -267,141 +294,128 @@ export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
                 type="button"
                 disabled={resendCooldown > 0 || resendingCode}
                 onClick={handleResendCode}
-                className="text-emerald-400 hover:text-emerald-300 disabled:text-slate-500 transition-colors flex items-center gap-1 font-semibold cursor-pointer"
+                className="min-h-[44px] px-2 text-[var(--accent-text)] disabled:text-[var(--text-muted)] flex items-center gap-1.5 font-semibold"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${resendingCode ? 'animate-spin' : ''}`} />
-                <span>
-                  {resendCooldown > 0 ? `Kirim ulang (${resendCooldown}s)` : 'Kirim Ulang'}
-                </span>
+                <RefreshCw className={`w-3.5 h-3.5 ${resendingCode ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span>{resendCooldown > 0 ? `Kirim ulang (${resendCooldown}s)` : 'Kirim Ulang Kode'}</span>
               </button>
             </div>
           </div>
         ) : (
-          /* STANDARD LOGIN FORM */
-          <div className="bg-[#0e1520] border border-white/[0.08] rounded-2xl p-6 shadow-2xl">
-            <h2 className="text-sm font-bold text-white mb-4">Masuk ke Akun POS</h2>
+          <div className="surface-card rounded-xl p-6">
+            <h2 className="text-base font-bold text-[var(--text-primary)] mb-1">Masuk ke Akun</h2>
+            <p className="text-xs text-[var(--text-muted)] mb-5">Gunakan username atau email terdaftar Anda.</p>
 
             {sessionExpiredReason && (
-              <div className="mb-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div
+                role="status"
+                className="mb-4 p-3 rounded-lg bg-[var(--warning-soft)] border border-[var(--warning-border)] text-[var(--warning-text)] text-xs flex items-start gap-2"
+              >
+                <Clock className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="flex-1 min-w-0">
-                  <span className="font-semibold block text-amber-200">Sesi Berakhir</span>
-                  <span className="text-slate-300 leading-relaxed text-[11px]">{sessionExpiredReason}</span>
+                  <span className="font-semibold block">Sesi Berakhir</span>
+                  <span className="leading-relaxed">{sessionExpiredReason}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSessionExpiredReason(null)}
-                  className="text-slate-400 hover:text-white p-0.5 transition-colors cursor-pointer"
-                  aria-label="Tutup pesan"
+                  aria-label="Tutup pemberitahuan sesi"
+                  className="p-1 rounded hover:bg-black/10"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
             )}
 
             {error && (
-              <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <div
+                role="alert"
+                className="mb-4 p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
 
             <form onSubmit={handleLogin} className="space-y-4">
-              {/* Username Input */}
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5" htmlFor="login-username">
-                  Username
+                <label className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5" htmlFor="login-username">
+                  Username atau Email
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
                     id="login-username"
                     type="text"
                     autoComplete="username"
+                    autoFocus
                     value={username}
-                    onChange={(e) => {
-                      setUsername(e.target.value);
-                      if (sessionExpiredReason) setSessionExpiredReason(null);
-                    }}
-                    placeholder="Masukkan username"
-                    className="w-full pl-10 pr-4 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Contoh: cashier"
+                    className="input-field w-full pl-10 pr-3 text-sm"
                   />
                 </div>
               </div>
 
-              {/* Password Input */}
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5" htmlFor="login-password">
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]" htmlFor="login-password">
+                    Kata Sandi
+                  </label>
+                  <button
+                    type="button"
+                    onClick={onForgotPassword}
+                    className="text-xs font-semibold text-[var(--accent-text)] hover:underline py-1"
+                  >
+                    Lupa kata sandi?
+                  </button>
+                </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
                     id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (sessionExpiredReason) setSessionExpiredReason(null);
-                    }}
-                    placeholder="Masukkan password"
-                    className="w-full pl-10 pr-10 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 transition-colors"
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi"
+                    className="input-field w-full pl-10 pr-11 text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
 
-              {/* Remember me & Forgot password */}
-              <div className="flex items-center justify-between text-xs pt-0.5">
-                <label className="flex items-center gap-2 cursor-pointer select-none text-slate-400 hover:text-white transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded text-emerald-600 bg-[#080d15] border-white/20 focus:ring-emerald-500 cursor-pointer"
-                  />
-                  <span>Ingat sesi</span>
+              <div className="flex items-center gap-2 pt-0.5">
+                <input
+                  id="remember-me-check"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 accent-[var(--accent)]"
+                />
+                <label htmlFor="remember-me-check" className="text-xs text-[var(--text-secondary)]">
+                  Tetap masuk di perangkat ini
                 </label>
-                <button
-                  type="button"
-                  onClick={onForgotPassword}
-                  className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer font-medium"
-                >
-                  Lupa password?
-                </button>
               </div>
 
               <button
-                id="login-submit"
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-xs rounded-lg flex items-center justify-center gap-2 shadow-md shadow-emerald-950/40 transition-colors cursor-pointer active:scale-95"
+                className="btn-primary w-full text-sm flex items-center justify-center"
               >
-                {loading ? (
-                  <span>Memverifikasi Akun...</span>
-                ) : (
-                  <>
-                    <span>Masuk ke Sistem</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </>
-                )}
+                {loading ? 'Memproses...' : 'Masuk ke Kasir'}
               </button>
             </form>
           </div>
         )}
-
-        <p className="text-center text-xs text-slate-500 mt-6 font-mono">
-          © 2026 Sentosa Retail Group · Terenkripsi SHA-256
-        </p>
       </div>
-    </div>
+    </main>
   );
 };

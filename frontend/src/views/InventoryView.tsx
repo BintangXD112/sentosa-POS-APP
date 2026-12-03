@@ -1,19 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Boxes, 
-  History, 
-  Edit3, 
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Boxes,
+  History,
+  Edit3,
   Trash2,
-  X, 
-  Search, 
-  FileText, 
-  FileDown, 
-  Plus, 
-  PackagePlus, 
-  Tag, 
-  ChevronLeft, 
-  ChevronRight, 
-  AlertCircle 
+  X,
+  Search,
+  FileDown,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuthStore } from '../store/authStore';
@@ -31,8 +29,15 @@ interface InventoryItem {
   category_name?: string;
 }
 
-interface CategoryItem { id: string; name: string; }
-interface UnitItem { id: string; name: string; symbol: string; }
+interface CategoryItem {
+  id: string;
+  name: string;
+}
+interface UnitItem {
+  id: string;
+  name: string;
+  symbol: string;
+}
 
 interface ProductFormState {
   name: string;
@@ -47,8 +52,15 @@ interface ProductFormState {
 }
 
 const emptyForm = (): ProductFormState => ({
-  name: '', sku: '', barcode: '', selling_price: '', cost_price: '0',
-  category_id: '', unit_id: '', initial_stock: '0', min_stock_alert: '5',
+  name: '',
+  sku: '',
+  barcode: '',
+  selling_price: '',
+  cost_price: '0',
+  category_id: '',
+  unit_id: '',
+  initial_stock: '0',
+  min_stock_alert: '5',
 });
 
 export const InventoryView: React.FC = () => {
@@ -57,11 +69,11 @@ export const InventoryView: React.FC = () => {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 12;
 
-  // Stock Adjustment Modal
   const [adjustingItem, setAdjustingItem] = useState<InventoryItem | null>(null);
   const [newStockVal, setNewStockVal] = useState<number>(0);
   const [adjustNotes, setAdjustNotes] = useState<string>('');
@@ -72,11 +84,9 @@ export const InventoryView: React.FC = () => {
   const canManageProducts = user?.role === 'owner' || user?.role === 'branch_manager' || user?.role === 'inventory_staff';
   const canDeleteProduct = user?.role === 'owner' || user?.role === 'branch_manager';
 
-  // Delete Product Modal state
   const [deleteConfirmProduct, setDeleteConfirmProduct] = useState<InventoryItem | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  // Add/Edit Product Modal
   const [showProductModal, setShowProductModal] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productForm, setProductForm] = useState<ProductFormState>(emptyForm());
@@ -85,48 +95,52 @@ export const InventoryView: React.FC = () => {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [units, setUnits] = useState<UnitItem[]>([]);
 
-  const handleDeleteProduct = async (item: InventoryItem) => {
-    setDeleteLoading(true);
-    try {
-      await apiRequest(`/products/${item.product_id}`, {
-        method: 'DELETE',
-      });
-      setDeleteConfirmProduct(null);
-      loadStock();
-    } catch (err: any) {
-      alert(err.message || 'Gagal menghapus produk');
-    } finally {
-      setDeleteLoading(false);
-    }
-  };
+  useEffect(() => {
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAdjustingItem(null);
+        setShowProductModal(false);
+        setDeleteConfirmProduct(null);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, []);
 
-  const loadStock = async () => {
+  const loadStock = useCallback(async () => {
     if (!currentBranch) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiRequest<{ inventory: InventoryItem[] }>('/inventory');
       setInventory(res.inventory || []);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setLoadError(e?.message || 'Gagal memuat data stok inventaris.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentBranch]);
 
-  const loadMovements = async () => {
+  const loadMovements = useCallback(async () => {
     if (!currentBranch) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiRequest<{ movements: InventoryMovement[] }>('/inventory/movements?limit=100');
       setMovements(res.movements || []);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setLoadError(e?.message || 'Gagal memuat riwayat mutasi stok.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentBranch]);
 
-  const fetchCategoriesAndUnits = async () => {
+  useEffect(() => {
+    if (activeTab === 'stocks') loadStock();
+    else loadMovements();
+  }, [activeTab, loadStock, loadMovements]);
+
+  const loadCatalogMeta = async () => {
     try {
       const [catRes, unitRes] = await Promise.all([
         apiRequest<{ categories: CategoryItem[] }>('/categories'),
@@ -134,51 +148,46 @@ export const InventoryView: React.FC = () => {
       ]);
       setCategories(catRes.categories || []);
       setUnits(unitRes.units || []);
-    } catch (e) {
-      console.error(e);
+      return { cats: catRes.categories || [], uts: unitRes.units || [] };
+    } catch {
+      return { cats: [], uts: [] };
     }
   };
 
-  const handleOpenAdd = async () => {
-    await fetchCategoriesAndUnits();
+  const handleOpenAddProduct = async () => {
     setEditingProductId(null);
-    setProductForm(emptyForm());
     setProductFormError(null);
+    const { cats, uts } = await loadCatalogMeta();
+    setProductForm({
+      ...emptyForm(),
+      category_id: cats[0]?.id || '',
+      unit_id: uts[0]?.id || '',
+    });
     setShowProductModal(true);
   };
 
-  const handleOpenEdit = async (item: InventoryItem) => {
-    await fetchCategoriesAndUnits();
+  const handleOpenEditProduct = async (item: InventoryItem) => {
     setEditingProductId(item.product_id);
+    setProductFormError(null);
+    const { cats, uts } = await loadCatalogMeta();
     try {
       const res = await apiRequest<{ products: any[] }>(`/products?q=${encodeURIComponent(item.sku)}&limit=5`);
-      const prod = res.products?.find((p: any) => p.id === item.product_id);
+      const found = (res.products || []).find((p) => p.id === item.product_id) || res.products?.[0];
       setProductForm({
-        name: item.product_name,
-        sku: item.sku,
-        barcode: item.barcode || '',
-        selling_price: prod?.selling_price?.toString() || '',
-        cost_price: prod?.cost_price?.toString() || '0',
-        category_id: prod?.category_id || '',
-        unit_id: prod?.unit_id || '',
-        initial_stock: '',
-        min_stock_alert: item.min_stock_alert?.toString() || '5',
+        name: found?.name || item.product_name,
+        sku: found?.sku || item.sku,
+        barcode: found?.barcode || item.barcode || '',
+        selling_price: String(found?.selling_price ?? 0),
+        cost_price: String(found?.cost_price ?? 0),
+        category_id: found?.category_id || cats[0]?.id || '',
+        unit_id: found?.unit_id || uts[0]?.id || '',
+        initial_stock: '0',
+        min_stock_alert: String(item.min_stock_alert ?? 5),
       });
-    } catch {
-      setProductForm({
-        name: item.product_name,
-        sku: item.sku,
-        barcode: item.barcode || '',
-        selling_price: '',
-        cost_price: '0',
-        category_id: '',
-        unit_id: '',
-        initial_stock: '',
-        min_stock_alert: item.min_stock_alert?.toString() || '5',
-      });
+      setShowProductModal(true);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Gagal memuat detail produk.');
     }
-    setProductFormError(null);
-    setShowProductModal(true);
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -186,12 +195,9 @@ export const InventoryView: React.FC = () => {
     const name = productForm.name.trim();
     const sku = productForm.sku.trim();
     const sellingPrice = parseInt(productForm.selling_price || '0', 10);
-    if (!name || !sku) {
-      setProductFormError('Nama produk dan SKU wajib diisi');
-      return;
-    }
-    if (isNaN(sellingPrice) || sellingPrice < 0) {
-      setProductFormError('Harga jual tidak valid');
+
+    if (!name || !sku || Number.isNaN(sellingPrice) || sellingPrice < 0) {
+      setProductFormError('Nama produk, SKU, dan harga jual wajib diisi dengan benar.');
       return;
     }
 
@@ -211,52 +217,43 @@ export const InventoryView: React.FC = () => {
       };
 
       if (editingProductId) {
-        await apiRequest(`/products/${editingProductId}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
+        await apiRequest(`/products/${editingProductId}`, { method: 'PUT', body: JSON.stringify(payload) });
       } else {
-        await apiRequest('/products', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
+        await apiRequest('/products', { method: 'POST', body: JSON.stringify(payload) });
       }
-
       setShowProductModal(false);
       loadStock();
     } catch (err: any) {
-      setProductFormError(err.message || 'Gagal menyimpan produk');
+      setProductFormError(err?.message || 'Gagal menyimpan produk.');
     } finally {
       setProductFormLoading(false);
     }
   };
 
-  useEffect(() => {
-    if (activeTab === 'stocks') {
+  const handleDeleteProduct = async (item: InventoryItem) => {
+    setDeleteLoading(true);
+    try {
+      await apiRequest(`/products/${item.product_id}`, { method: 'DELETE' });
+      setDeleteConfirmProduct(null);
       loadStock();
-    } else {
-      loadMovements();
+    } catch (err: any) {
+      setLoadError(err?.message || 'Gagal menghapus produk.');
+      setDeleteConfirmProduct(null);
+    } finally {
+      setDeleteLoading(false);
     }
-  }, [currentBranch, activeTab]);
-
-  const handleOpenAdjust = (item: InventoryItem) => {
-    setAdjustingItem(item);
-    setNewStockVal(item.stock_quantity);
-    setAdjustNotes('');
-    setAdjustError(null);
   };
 
   const executeAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustingItem) return;
     if (newStockVal < 0) {
-      setAdjustError('Stok tidak boleh bernilai negatif');
+      setAdjustError('Stok tidak boleh bernilai negatif.');
       return;
     }
 
     setAdjustLoading(true);
     setAdjustError(null);
-
     try {
       await apiRequest('/inventory/adjust', {
         method: 'POST',
@@ -266,11 +263,10 @@ export const InventoryView: React.FC = () => {
           notes: adjustNotes || 'Penyesuaian stok manual',
         }),
       });
-
       setAdjustingItem(null);
       loadStock();
     } catch (err: any) {
-      setAdjustError(err.message || 'Gagal menyesuaikan stok');
+      setAdjustError(err?.message || 'Gagal menyesuaikan stok.');
     } finally {
       setAdjustLoading(false);
     }
@@ -284,223 +280,230 @@ export const InventoryView: React.FC = () => {
       (item.barcode && item.barcode.toLowerCase().includes(q))
     );
   });
+
   const activeItems = activeTab === 'stocks' ? filteredInventory : movements;
   const totalPages = Math.max(1, Math.ceil(activeItems.length / pageSize));
   const paginatedInventory = filteredInventory.slice((page - 1) * pageSize, page * pageSize);
   const paginatedMovements = movements.slice((page - 1) * pageSize, page * pageSize);
 
   useEffect(() => {
-    setPage(1);
-  }, [activeTab, searchQuery]);
-
-  useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
   return (
-    <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-5 space-y-5">
-      {/* View Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400">Gudang & Stok</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            {currentBranch && (
-              <span className="text-xs text-slate-400">
-                • Cabang <strong className="text-white font-medium">{currentBranch.name}</strong>
-              </span>
-            )}
-          </div>
-          <h1 className="text-xl font-bold text-white tracking-tight">Manajemen Inventaris</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Kelola stok produk, penyesuaian opname, dan riwayat mutasi barang masuk/keluar
+          <p className="text-xs font-mono text-[var(--accent-text)] font-semibold mb-1">
+            {currentBranch?.name || 'Cabang Aktif'}
+          </p>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Inventaris &amp; Stok</h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-0.5">
+            Pantau stok fisik cabang, tambah produk, dan tinjau mutasi barang.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Tab Switcher */}
-          <div className="flex items-center gap-1 bg-[#0b1019] border border-white/[0.08] p-1 rounded-lg">
-            <button
-              onClick={() => setActiveTab('stocks')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'stocks'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Boxes className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Stok Produk</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('movements')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === 'movements'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <History className="w-3.5 h-3.5 text-slate-400" />
-              <span>Audit Mutasi Stok</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={inventory.length === 0}
+            onClick={() =>
+              exportInventoryReportPdf({
+                inventory,
+                branchName: currentBranch?.name,
+                businessName: user?.business_name,
+                userName: user?.full_name,
+              })
+            }
+            className="btn-secondary px-4 text-xs inline-flex items-center gap-1.5"
+          >
+            <FileDown className="w-4 h-4" aria-hidden="true" />
+            <span>Ekspor PDF</span>
+          </button>
 
-          {/* Add Product Button */}
           {canManageProducts && (
             <button
-              onClick={handleOpenAdd}
-              className="flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/40 transition-all cursor-pointer active:scale-95"
+              type="button"
+              onClick={handleOpenAddProduct}
+              className="btn-primary px-4 text-xs inline-flex items-center gap-1.5"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Tambah Produk</span>
             </button>
           )}
+        </div>
+      </header>
 
-          {/* Export PDF */}
+      {/* Tabs & Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div role="tablist" aria-label="Tampilan inventaris" className="inline-flex bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start">
           <button
-            onClick={() =>
-              exportInventoryReportPdf({
-                inventory: filteredInventory,
-                branchName: currentBranch?.name,
-                businessName: user?.business_name || 'Sentosa Retail Group',
-                userName: user?.full_name || 'Petugas Inventaris',
-              })
-            }
-            disabled={inventory.length === 0 || loading}
-            className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0e1520] hover:bg-white/[0.06] text-slate-200 border border-white/10 transition-all cursor-pointer disabled:opacity-40"
-            title="Ekspor laporan stok ke format PDF"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'stocks'}
+            onClick={() => {
+              setActiveTab('stocks');
+              setPage(1);
+            }}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              activeTab === 'stocks'
+                ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
+                : 'text-[var(--text-secondary)]'
+            }`}
           >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>Export PDF</span>
+            <Boxes className="w-4 h-4" aria-hidden="true" />
+            <span>Stok Produk</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'movements'}
+            onClick={() => {
+              setActiveTab('movements');
+              setPage(1);
+            }}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              activeTab === 'movements'
+                ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <History className="w-4 h-4" aria-hidden="true" />
+            <span>Riwayat Mutasi</span>
           </button>
         </div>
+
+        {activeTab === 'stocks' && (
+          <div className="relative w-full sm:w-72">
+            <label htmlFor="inventory-search" className="sr-only">
+              Cari produk atau SKU
+            </label>
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input
+              id="inventory-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Cari nama produk atau SKU..."
+              className="input-field w-full pl-10 pr-3 text-sm"
+            />
+          </div>
+        )}
       </div>
 
-      {/* Tab 1: Current Branch Stocks */}
-      {activeTab === 'stocks' && (
-        <div className="bg-[#0e1520] border border-white/[0.07] rounded-xl overflow-hidden shadow-sm">
-          {/* Filter Bar */}
-          <div className="p-3.5 border-b border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 bg-black/10">
-            <div className="relative w-full sm:max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama barang, SKU, barcode..."
-                className="w-full pl-10 pr-4 py-2 bg-[#080d15] border border-white/[0.08] rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-sans"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <div className="text-xs text-slate-400 font-mono self-end sm:self-auto">
-              Total: <span className="font-semibold text-slate-200">{filteredInventory.length} Produk</span>
-            </div>
+      {loadError && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 text-sm">
+            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{loadError}</span>
           </div>
+          <button
+            type="button"
+            onClick={activeTab === 'stocks' ? loadStock : loadMovements}
+            className="btn-secondary px-3 text-xs flex items-center gap-1.5"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Muat Ulang</span>
+          </button>
+        </div>
+      )}
 
-          {/* Desktop Table View */}
+      {/* Content Table */}
+      <div className="surface-card rounded-xl overflow-hidden">
+        {activeTab === 'stocks' ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#080d15]/80 text-slate-400 font-semibold border-b border-white/[0.07]">
-                <tr>
-                  <th className="px-4 py-3">Nama Produk</th>
-                  <th className="px-4 py-3">SKU & Barcode</th>
-                  <th className="px-4 py-3">Kategori</th>
-                  <th className="px-4 py-3 text-right">Stok Fisik</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <th className="py-3 px-4">Produk</th>
+                  <th className="py-3 px-4">SKU</th>
+                  <th className="py-3 px-4">Kategori</th>
+                  <th className="py-3 px-4 text-right">Stok</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.04]">
+              <tbody className="divide-y divide-[var(--line-subtle)] text-sm">
                 {loading ? (
+                  [...Array(5)].map((_, i) => (
+                    <tr key={i}>
+                      <td colSpan={6} className="p-4">
+                        <div className="h-5 bg-[var(--surface-2)] rounded animate-pulse" />
+                      </td>
+                    </tr>
+                  ))
+                ) : paginatedInventory.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-slate-500 font-mono">
-                      Memuat data inventaris...
-                    </td>
-                  </tr>
-                ) : filteredInventory.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
-                      Tidak ada produk yang cocok dengan pencarian.
+                    <td colSpan={6} className="py-12 text-center text-[var(--text-muted)]">
+                      <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada data stok</p>
+                      <p className="text-xs mt-1">Tambahkan produk baru untuk mulai mengelola inventaris cabang.</p>
                     </td>
                   </tr>
                 ) : (
                   paginatedInventory.map((item) => {
-                    const isLow = item.stock_quantity <= item.min_stock_alert;
                     const isOut = item.stock_quantity <= 0;
-
+                    const isLow = item.stock_quantity > 0 && item.stock_quantity <= item.min_stock_alert;
                     return (
-                      <tr key={item.product_id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-4 py-3 font-semibold text-white">
-                          <div className="line-clamp-1">{item.product_name}</div>
+                      <tr key={item.product_id} className="hover:bg-[var(--surface-2)] transition-colors">
+                        <td className="py-3 px-4 font-semibold text-[var(--text-primary)]">{item.product_name}</td>
+                        <td className="py-3 px-4 font-mono text-xs text-[var(--text-secondary)]">{item.sku}</td>
+                        <td className="py-3 px-4 text-xs text-[var(--text-secondary)]">{item.category_name || '-'}</td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-[var(--text-primary)]">
+                          {item.stock_quantity} {item.unit_symbol || 'pcs'}
                         </td>
-                        <td className="px-4 py-3 text-slate-400 font-mono">
-                          <div className="text-slate-300 font-medium">{item.sku}</div>
-                          {item.barcode && <div className="text-[10px] text-slate-500">{item.barcode}</div>}
-                        </td>
-                        <td className="px-4 py-3 text-slate-400">
-                          {item.category_name ? (
-                            <span className="px-2 py-0.5 rounded text-[11px] bg-white/[0.03] border border-white/[0.06] text-slate-300">
-                              {item.category_name}
-                            </span>
-                          ) : '-'}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-sm">
-                          <span className={isOut ? 'text-rose-400' : isLow ? 'text-amber-400' : 'text-slate-100'}>
-                            {item.stock_quantity}
-                          </span>
-                          <span className="text-[11px] text-slate-500 ml-1 font-normal font-sans">
-                            {item.unit_symbol || 'pcs'}
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded text-xs font-semibold border ${
+                              isOut
+                                ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
+                                : isLow
+                                ? 'bg-[var(--warning-soft)] text-[var(--warning-text)] border-[var(--warning-border)]'
+                                : 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]'
+                            }`}
+                          >
+                            {isOut ? 'Habis' : isLow ? 'Menipis' : 'Aman'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-center">
-                          {isOut ? (
-                            <span className="inline-block px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-rose-500/10 text-rose-300 border border-rose-500/20">
-                              Habis
-                            </span>
-                          ) : isLow ? (
-                            <span className="inline-block px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/20">
-                              Menipis
-                            </span>
-                          ) : (
-                            <span className="inline-block px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                              Tersedia
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {canManageProducts && (
-                              <button
-                                onClick={() => handleOpenEdit(item)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                                title="Edit Detail Produk"
-                              >
-                                <Tag className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
                             {canAdjustStock && (
                               <button
-                                onClick={() => handleOpenAdjust(item)}
-                                className="px-2.5 py-1 rounded-md text-xs font-semibold text-emerald-400 hover:bg-emerald-500/10 border border-emerald-500/25 transition-colors cursor-pointer inline-flex items-center gap-1"
-                                title="Sesuaikan Stok Fisik"
+                                type="button"
+                                onClick={() => {
+                                  setAdjustingItem(item);
+                                  setNewStockVal(item.stock_quantity);
+                                  setAdjustNotes('');
+                                  setAdjustError(null);
+                                }}
+                                className="min-h-[38px] px-2.5 rounded-lg text-xs font-semibold border border-[var(--line)] bg-[var(--surface-1)] hover:bg-[var(--surface-3)] text-[var(--text-primary)]"
                               >
-                                <Edit3 className="w-3 h-3" />
-                                <span>Sesuaikan</span>
+                                Sesuaikan
+                              </button>
+                            )}
+                            {canManageProducts && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditProduct(item)}
+                                aria-label={`Edit produk ${item.product_name}`}
+                                className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-3)]"
+                              >
+                                <Edit3 className="w-4 h-4" aria-hidden="true" />
                               </button>
                             )}
                             {canDeleteProduct && (
                               <button
+                                type="button"
                                 onClick={() => setDeleteConfirmProduct(item)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                title="Hapus Produk"
+                                aria-label={`Hapus produk ${item.product_name}`}
+                                className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" aria-hidden="true" />
                               </button>
                             )}
                           </div>
@@ -512,413 +515,315 @@ export const InventoryView: React.FC = () => {
               </tbody>
             </table>
           </div>
-
-          {/* Pagination Footer */}
-          <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-3 text-xs text-slate-400 bg-black/10">
-            <span className="font-mono">Menampilkan {paginatedInventory.length} dari {filteredInventory.length} produk</span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1 || loading}
-                className="rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] p-1.5 disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"
-                aria-label="Halaman sebelumnya"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="font-mono text-slate-300 font-semibold">{page} / {totalPages}</span>
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages || loading}
-                className="rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] p-1.5 disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"
-                aria-label="Halaman berikutnya"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 2: Inventory Movements Audit Log */}
-      {activeTab === 'movements' && (
-        <div className="bg-[#0e1520] border border-white/[0.07] rounded-xl overflow-hidden shadow-sm">
-          <div className="p-3.5 border-b border-white/[0.07] flex items-center justify-between bg-black/10">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-emerald-400" />
-              <h2 className="text-sm font-semibold text-white">Catatan Mutasi & Audit Stok Gudang</h2>
-            </div>
-            <span className="text-xs text-slate-400 font-mono">100 Pergerakan Terakhir</span>
-          </div>
-
+        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#080d15]/80 text-slate-400 font-semibold border-b border-white/[0.07]">
-                <tr>
-                  <th className="px-4 py-3">Waktu</th>
-                  <th className="px-4 py-3">Produk</th>
-                  <th className="px-4 py-3 text-center">Tipe Mutasi</th>
-                  <th className="px-4 py-3 text-right">Perubahan Qty</th>
-                  <th className="px-4 py-3 text-right">Sisa Stok Akhir</th>
-                  <th className="px-4 py-3">Referensi / Keterangan</th>
-                  <th className="px-4 py-3">Petugas</th>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <th className="py-3 px-4">Waktu</th>
+                  <th className="py-3 px-4">Produk</th>
+                  <th className="py-3 px-4">Tipe</th>
+                  <th className="py-3 px-4 text-right">Perubahan</th>
+                  <th className="py-3 px-4 text-right">Sisa Stok</th>
+                  <th className="py-3 px-4">Catatan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.04] font-mono">
+              <tbody className="divide-y divide-[var(--line-subtle)] text-sm">
                 {loading ? (
+                  [...Array(5)].map((_, i) => (
+                    <tr key={i}>
+                      <td colSpan={6} className="p-4">
+                        <div className="h-5 bg-[var(--surface-2)] rounded animate-pulse" />
+                      </td>
+                    </tr>
+                  ))
+                ) : paginatedMovements.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-slate-500 font-mono">
-                      Memuat catatan mutasi...
-                    </td>
-                  </tr>
-                ) : movements.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-slate-500 font-sans">
-                      Belum ada riwayat mutasi stok.
+                    <td colSpan={6} className="py-12 text-center text-[var(--text-muted)]">
+                      Belum ada riwayat mutasi stok pada cabang ini.
                     </td>
                   </tr>
                 ) : (
-                  paginatedMovements.map((m) => {
-                    const isPositive = m.quantity > 0;
-                    const typeBadge: Record<string, { label: string; color: string }> = {
-                      receiving: { label: 'Masuk / Restock', color: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' },
-                      sale: { label: 'Penjualan', color: 'bg-blue-500/10 text-blue-300 border-blue-500/20' },
-                      adjustment: { label: 'Penyesuaian Opname', color: 'bg-amber-500/10 text-amber-300 border-amber-500/20' },
-                      transfer_in: { label: 'Transfer Masuk', color: 'bg-teal-500/10 text-teal-300 border-teal-500/20' },
-                      transfer_out: { label: 'Transfer Keluar', color: 'bg-purple-500/10 text-purple-300 border-purple-500/20' },
-                    };
-                    const badge = typeBadge[m.movement_type] || { label: m.movement_type, color: 'bg-white/[0.04] text-slate-300 border-white/10' };
-
-                    return (
-                      <tr key={m.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-4 py-3 text-slate-400 text-[11px] whitespace-nowrap font-sans">
-                          {new Date(m.created_at).toLocaleString('id-ID')}
-                        </td>
-                        <td className="px-4 py-3 font-sans font-medium text-white">
-                          <div>{m.product_name}</div>
-                          <div className="text-[10px] text-slate-500 font-mono">{m.sku}</div>
-                        </td>
-                        <td className="px-4 py-3 text-center font-sans">
-                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-mono font-medium border ${badge.color}`}>
-                            {badge.label}
-                          </span>
-                        </td>
-                        <td className={`px-4 py-3 text-right font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {isPositive ? `+${m.quantity}` : m.quantity}
-                        </td>
-                        <td className="px-4 py-3 text-right font-bold text-slate-200">
-                          {m.balance_after}
-                        </td>
-                        <td className="px-4 py-3 font-sans text-slate-300 max-w-xs truncate text-[11px]">
-                          {m.reference_id && <span className="font-mono text-emerald-400 mr-1.5">[{m.reference_id}]</span>}
-                          {m.notes || '-'}
-                        </td>
-                        <td className="px-4 py-3 font-sans text-slate-400 text-[11px]">
-                          {m.actor_name || '-'}
-                        </td>
-                      </tr>
-                    );
-                  })
+                  paginatedMovements.map((m) => (
+                    <tr key={m.id}>
+                      <td className="py-3 px-4 text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                        {new Date(m.created_at).toLocaleString('id-ID', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-[var(--text-primary)]">{m.product_name}</td>
+                      <td className="py-3 px-4 font-mono text-xs uppercase text-[var(--text-secondary)]">
+                        {m.movement_type}
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right font-mono font-bold ${
+                          m.quantity >= 0 ? 'text-[var(--accent-text)]' : 'text-[var(--danger-text)]'
+                        }`}
+                      >
+                        {m.quantity >= 0 ? `+${m.quantity}` : m.quantity}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-[var(--text-primary)]">{m.balance_after}</td>
+                      <td className="py-3 px-4 text-xs text-[var(--text-muted)]">{m.notes || '-'}</td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
           </div>
+        )}
 
-          <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-3 text-xs text-slate-400 bg-black/10">
-            <span className="font-mono">Menampilkan {paginatedMovements.length} dari {movements.length} aktivitas</span>
-            <div className="flex items-center gap-2">
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t border-[var(--line)] flex items-center justify-between text-xs">
+            <span className="text-[var(--text-muted)]">
+              Halaman {page} dari {totalPages}
+            </span>
+            <div className="flex items-center gap-1.5">
               <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1 || loading}
-                className="rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] p-1.5 disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"
-                aria-label="Halaman mutasi sebelumnya"
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                aria-label="Halaman sebelumnya"
+                className="btn-secondary w-10 h-10 min-h-[40px] flex items-center justify-center"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
               </button>
-              <span className="font-mono text-slate-300 font-semibold">{page} / {totalPages}</span>
               <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages || loading}
-                className="rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] p-1.5 disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"
-                aria-label="Halaman mutasi berikutnya"
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                aria-label="Halaman berikutnya"
+                className="btn-secondary w-10 h-10 min-h-[40px] flex items-center justify-center"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Stock Adjustment Dialog */}
+      {/* Adjust Stock Modal */}
       {adjustingItem && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#0e1520] border border-white/10 rounded-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="p-4 border-b border-white/[0.07] flex items-center justify-between shrink-0 bg-black/20">
-              <div className="flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">Sesuaikan Stok Fisik</h3>
-              </div>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="adjust-stock-title"
+          onClick={() => setAdjustingItem(null)}
+        >
+          <form
+            onSubmit={executeAdjustment}
+            className="surface-card rounded-xl w-full max-w-sm p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="adjust-stock-title" className="text-base font-bold text-[var(--text-primary)]">
+                Penyesuaian Stok
+              </h2>
               <button
+                type="button"
                 onClick={() => setAdjustingItem(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Tutup dialog penyesuaian stok"
+                className="w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-secondary)]"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={executeAdjustment} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-              {adjustError && (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-300 text-xs">
-                  {adjustError}
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-0.5 font-medium">Nama Produk</label>
-                <div className="text-sm font-semibold text-white">{adjustingItem.product_name}</div>
-                <div className="text-xs text-slate-500 font-mono mt-0.5">SKU: {adjustingItem.sku}</div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 bg-[#080d15] p-3 rounded-xl border border-white/[0.06]">
-                <div>
-                  <div className="text-[11px] text-slate-400">Stok Sistem</div>
-                  <div className="text-base font-mono font-bold text-slate-300">
-                    {adjustingItem.stock_quantity} {adjustingItem.unit_symbol || 'pcs'}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">Selisih Opname</div>
-                  <div className={`text-base font-mono font-bold ${newStockVal - adjustingItem.stock_quantity >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {newStockVal - adjustingItem.stock_quantity >= 0 ? `+${newStockVal - adjustingItem.stock_quantity}` : newStockVal - adjustingItem.stock_quantity}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Stok Fisik Sebenarnya
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={newStockVal}
-                  onChange={(e) => setNewStockVal(Math.max(0, Number(e.target.value)))}
-                  className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-lg font-mono font-bold text-white focus:outline-none focus:border-emerald-500/60"
-                  required
-                />
-                {/* Fast Nudge Buttons */}
-                <div className="flex gap-1.5 mt-2">
-                  {[-5, -1, 1, 5, 10].map((delta) => (
-                    <button
-                      key={delta}
-                      type="button"
-                      onClick={() => setNewStockVal((curr) => Math.max(0, curr + delta))}
-                      className="flex-1 py-1 px-2 bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-lg text-xs font-mono text-slate-300 transition-colors cursor-pointer"
-                    >
-                      {delta > 0 ? `+${delta}` : delta}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Alasan Penyesuaian (Audit Log)
-                </label>
-                <textarea
-                  value={adjustNotes}
-                  onChange={(e) => setAdjustNotes(e.target.value)}
-                  placeholder="Contoh: Stok opname bulanan, barang rusak, atau retur..."
-                  rows={2}
-                  className="w-full px-3 py-2 bg-[#080d15] border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60"
-                  required
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2 border-t border-white/[0.07]">
-                <button
-                  type="button"
-                  onClick={() => setAdjustingItem(null)}
-                  className="px-4 py-2.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-slate-300 text-xs font-medium cursor-pointer transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={adjustLoading}
-                  className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer transition-colors"
-                >
-                  {adjustLoading ? 'Menyimpan...' : 'Simpan Penyesuaian'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Product Confirmation Modal */}
-      {deleteConfirmProduct && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#0e1520] border border-white/10 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <h3 className="text-sm font-bold text-white">Hapus Produk dari Katalog</h3>
-            </div>
-
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Apakah Anda yakin ingin menonaktifkan produk <strong className="text-white">{deleteConfirmProduct.product_name}</strong> (SKU: {deleteConfirmProduct.sku})?
-              <br /><br />
-              <span className="text-slate-400">
-                Produk ini tidak akan muncul lagi di kasir. Riwayat transaksi sebelumnya tetap aman tersimpan untuk kebutuhan pelaporan.
-              </span>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Produk: <strong className="text-[var(--text-primary)]">{adjustingItem.product_name}</strong>
             </p>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.07]">
-              <button
-                onClick={() => setDeleteConfirmProduct(null)}
-                className="px-3.5 py-2 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-slate-300 text-xs font-medium cursor-pointer transition-colors"
-              >
+            {adjustError && (
+              <div role="alert" className="p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs">
+                {adjustError}
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="adjust-stock-val" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
+                Stok Fisik Baru
+              </label>
+              <input
+                id="adjust-stock-val"
+                type="number"
+                min={0}
+                value={newStockVal}
+                onChange={(e) => setNewStockVal(Number(e.target.value))}
+                className="input-field w-full px-3 font-mono font-bold text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="adjust-stock-notes" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
+                Alasan Penyesuaian
+              </label>
+              <input
+                id="adjust-stock-notes"
+                type="text"
+                value={adjustNotes}
+                onChange={(e) => setAdjustNotes(e.target.value)}
+                placeholder="Contoh: Hasil stok opname"
+                className="input-field w-full px-3 text-sm"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setAdjustingItem(null)} className="btn-secondary flex-1 text-xs">
                 Batal
               </button>
-              <button
-                onClick={() => handleDeleteProduct(deleteConfirmProduct)}
-                disabled={deleteLoading}
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer transition-colors"
-              >
-                {deleteLoading ? 'Menghapus...' : 'Ya, Hapus'}
+              <button type="submit" disabled={adjustLoading} className="btn-primary flex-1 text-xs">
+                {adjustLoading ? 'Menyimpan...' : 'Simpan Stok'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
 
-      {/* Add / Edit Product Modal */}
+      {/* Add/Edit Product Modal */}
       {showProductModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#0e1520] border border-white/10 rounded-2xl w-full max-w-xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="p-4 border-b border-white/[0.07] flex items-center justify-between shrink-0 bg-black/20">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                  <PackagePlus className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">
-                    {editingProductId ? 'Edit Data Produk' : 'Tambah Produk Baru'}
-                  </h3>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {editingProductId ? 'Perbarui informasi produk di katalog cabang' : 'Daftarkan SKU baru ke katalog dan alokasikan stok awal'}
-                  </p>
-                </div>
-              </div>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="product-modal-title"
+          onClick={() => setShowProductModal(false)}
+        >
+          <form
+            onSubmit={handleSaveProduct}
+            className="surface-card rounded-xl w-full max-w-md p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="product-modal-title" className="text-base font-bold text-[var(--text-primary)]">
+                {editingProductId ? 'Edit Produk' : 'Tambah Produk Baru'}
+              </h2>
               <button
+                type="button"
                 onClick={() => setShowProductModal(false)}
-                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Tutup form produk"
+                className="w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-secondary)]"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-              {productFormError && (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-300 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                  <span>{productFormError}</span>
-                </div>
-              )}
+            {productFormError && (
+              <div role="alert" className="p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs">
+                {productFormError}
+              </div>
+            )}
 
+            <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Nama Produk <span className="text-rose-400">*</span>
+                <label htmlFor="prod-name" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                  Nama Produk
                 </label>
                 <input
+                  id="prod-name"
                   type="text"
-                  value={productForm.name}
-                  onChange={(e) => setProductForm(p => ({ ...p, name: e.target.value }))}
-                  placeholder="Contoh: Kopi Arabika Specialty 250g"
-                  className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 transition-colors"
                   required
+                  value={productForm.name}
+                  onChange={(e) => setProductForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Contoh: Kopi Arabika 250g"
+                  className="input-field w-full px-3 text-sm"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    SKU Produk <span className="text-rose-400">*</span>
+                  <label htmlFor="prod-sku" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    SKU
                   </label>
                   <input
+                    id="prod-sku"
                     type="text"
-                    value={productForm.sku}
-                    onChange={(e) => setProductForm(p => ({ ...p, sku: e.target.value }))}
-                    placeholder="Contoh: KOP-ARA-250"
-                    className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-mono"
                     required
+                    value={productForm.sku}
+                    onChange={(e) => setProductForm((p) => ({ ...p, sku: e.target.value }))}
+                    placeholder="KOPI-001"
+                    className="input-field w-full px-3 text-sm font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Barcode (Opsional)</label>
+                  <label htmlFor="prod-barcode" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    Barcode (Opsional)
+                  </label>
                   <input
+                    id="prod-barcode"
                     type="text"
                     value={productForm.barcode}
-                    onChange={(e) => setProductForm(p => ({ ...p, barcode: e.target.value }))}
-                    placeholder="Scan / nomor barcode"
-                    className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-mono"
+                    onChange={(e) => setProductForm((p) => ({ ...p, barcode: e.target.value }))}
+                    placeholder="899..."
+                    className="input-field w-full px-3 text-sm font-mono"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Harga Jual (Rp) <span className="text-rose-400">*</span>
+                  <label htmlFor="prod-sell" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    Harga Jual (IDR)
                   </label>
                   <input
+                    id="prod-sell"
                     type="number"
-                    min="0"
-                    value={productForm.selling_price}
-                    onChange={(e) => setProductForm(p => ({ ...p, selling_price: e.target.value }))}
-                    placeholder="0"
-                    className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-mono"
                     required
+                    min={0}
+                    value={productForm.selling_price}
+                    onChange={(e) => setProductForm((p) => ({ ...p, selling_price: e.target.value }))}
+                    className="input-field w-full px-3 text-sm font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Harga Modal / HPP (Rp)</label>
+                  <label htmlFor="prod-cost" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    Harga Modal (IDR)
+                  </label>
                   <input
+                    id="prod-cost"
                     type="number"
-                    min="0"
+                    min={0}
                     value={productForm.cost_price}
-                    onChange={(e) => setProductForm(p => ({ ...p, cost_price: e.target.value }))}
-                    placeholder="0"
-                    className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-mono"
+                    onChange={(e) => setProductForm((p) => ({ ...p, cost_price: e.target.value }))}
+                    className="input-field w-full px-3 text-sm font-mono"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Kategori</label>
+                  <label htmlFor="prod-cat" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    Kategori
+                  </label>
                   <select
+                    id="prod-cat"
                     value={productForm.category_id}
-                    onChange={(e) => setProductForm(p => ({ ...p, category_id: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500/60"
+                    onChange={(e) => setProductForm((p) => ({ ...p, category_id: e.target.value }))}
+                    className="input-field w-full px-3 text-sm"
                   >
-                    <option value="">-- Tanpa Kategori --</option>
                     {categories.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Satuan Unit</label>
+                  <label htmlFor="prod-unit" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    Satuan
+                  </label>
                   <select
+                    id="prod-unit"
                     value={productForm.unit_id}
-                    onChange={(e) => setProductForm(p => ({ ...p, unit_id: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white focus:outline-none focus:border-emerald-500/60"
+                    onChange={(e) => setProductForm((p) => ({ ...p, unit_id: e.target.value }))}
+                    className="input-field w-full px-3 text-sm"
                   >
-                    <option value="">-- Tanpa Satuan --</option>
                     {units.map((u) => (
-                      <option key={u.id} value={u.id}>{u.name} ({u.symbol})</option>
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.symbol})
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -927,46 +832,76 @@ export const InventoryView: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 {!editingProductId && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Stok Awal</label>
+                    <label htmlFor="prod-init-stock" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                      Stok Awal
+                    </label>
                     <input
+                      id="prod-init-stock"
                       type="number"
-                      min="0"
+                      min={0}
                       value={productForm.initial_stock}
-                      onChange={(e) => setProductForm(p => ({ ...p, initial_stock: e.target.value }))}
-                      className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-mono"
+                      onChange={(e) => setProductForm((p) => ({ ...p, initial_stock: e.target.value }))}
+                      className="input-field w-full px-3 text-sm font-mono"
                     />
                   </div>
                 )}
-                <div className={editingProductId ? 'col-span-2' : ''}>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Alert Stok Minimum</label>
+                <div>
+                  <label htmlFor="prod-min-stock" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
+                    Batas Stok Menipis
+                  </label>
                   <input
+                    id="prod-min-stock"
                     type="number"
-                    min="0"
+                    min={0}
                     value={productForm.min_stock_alert}
-                    onChange={(e) => setProductForm(p => ({ ...p, min_stock_alert: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 bg-[#080d15] border border-white/10 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-mono"
+                    onChange={(e) => setProductForm((p) => ({ ...p, min_stock_alert: e.target.value }))}
+                    className="input-field w-full px-3 text-sm font-mono"
                   />
                 </div>
               </div>
+            </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-white/[0.07]">
-                <button
-                  type="button"
-                  onClick={() => setShowProductModal(false)}
-                  className="px-4 py-2.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={productFormLoading}
-                  className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer transition-colors flex items-center gap-2"
-                >
-                  <PackagePlus className="w-3.5 h-3.5" />
-                  {productFormLoading ? 'Menyimpan...' : (editingProductId ? 'Simpan Perubahan' : 'Tambah Produk')}
-                </button>
-              </div>
-            </form>
+            <div className="flex gap-2 pt-2">
+              <button type="button" onClick={() => setShowProductModal(false)} className="btn-secondary flex-1 text-xs">
+                Batal
+              </button>
+              <button type="submit" disabled={productFormLoading} className="btn-primary flex-1 text-xs">
+                {productFormLoading ? 'Menyimpan...' : 'Simpan Produk'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete Confirm Modal */}
+      {deleteConfirmProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-prod-title"
+          onClick={() => setDeleteConfirmProduct(null)}
+        >
+          <div className="surface-card rounded-xl w-full max-w-sm p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h2 id="delete-prod-title" className="text-base font-bold text-[var(--text-primary)]">
+              Hapus Produk?
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Produk <strong>{deleteConfirmProduct.product_name}</strong> akan dihapus dari daftar aktif.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setDeleteConfirmProduct(null)} className="btn-secondary flex-1 text-xs">
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleteLoading}
+                onClick={() => handleDeleteProduct(deleteConfirmProduct)}
+                className="min-h-[44px] flex-1 rounded-lg bg-[var(--danger)] text-white font-semibold text-xs px-4"
+              >
+                {deleteLoading ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
           </div>
         </div>
       )}

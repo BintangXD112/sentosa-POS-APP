@@ -1,56 +1,39 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { CreditCard, PackageCheck, ShoppingCart, TrendingUp, ArrowRight } from 'lucide-react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import {
+  PackageCheck,
+  ArrowRight,
+  AlertCircle,
+  RefreshCw,
+} from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import type { ReportData } from '../types';
 
 const roleContent = {
   owner: {
-    title: 'Ringkasan Eksekutif Bisnis',
-    subtitle: 'Pantau omset penjualan, pergerakan produk, dan kinerja staf seluruh cabang.',
-    cards: [
-      { label: 'Total Penjualan', value: 'Rp 0', icon: CreditCard, key: 'sales', change: '+12.5%' },
-      { label: 'Jumlah Transaksi', value: '0', icon: ShoppingCart, key: 'orders', change: '+8.2%' },
-      { label: 'Total Item Terjual', value: '0', icon: PackageCheck, key: 'items', change: '+15.1%' },
-      { label: 'Rata-rata Order (AOV)', value: 'Rp 0', icon: TrendingUp, key: 'average', change: '+4.0%' },
-    ],
+    title: 'Ringkasan Bisnis',
+    subtitle: 'Pantau omset penjualan, produk terlaris, dan kinerja kasir di cabang aktif.',
   },
   branch_manager: {
     title: 'Ringkasan Operasional Cabang',
-    subtitle: 'Pantau penjualan kasir, ketersediaan produk, dan aktivitas harian cabang.',
-    cards: [
-      { label: 'Penjualan Cabang', value: 'Rp 0', icon: CreditCard, key: 'sales', change: '+10.2%' },
-      { label: 'Transaksi Selesai', value: '0', icon: ShoppingCart, key: 'orders', change: '+6.5%' },
-      { label: 'Item Terjual', value: '0', icon: PackageCheck, key: 'items', change: '+12.0%' },
-      { label: 'Rata-rata Order', value: 'Rp 0', icon: TrendingUp, key: 'average', change: '+3.5%' },
-    ],
+    subtitle: 'Pantau penjualan kasir, volume barang keluar, dan aktivitas harian cabang.',
   },
   cashier: {
-    title: 'Dashboard Terminal Kasir',
-    subtitle: 'Pantau transaksi yang berhasil diselesaikan pada shift aktif saat ini.',
-    cards: [
-      { label: 'Total Penjualan Shift', value: 'Rp 0', icon: CreditCard, key: 'sales' },
-      { label: 'Transaksi Terlayani', value: '0', icon: ShoppingCart, key: 'orders' },
-      { label: 'Produk Terjual', value: '0', icon: PackageCheck, key: 'items' },
-    ],
+    title: 'Ringkasan Terminal Kasir',
+    subtitle: 'Pantau transaksi selesai dan total item terjual pada periode aktif.',
   },
   inventory_staff: {
-    title: 'Dashboard Manajemen Stok',
-    subtitle: 'Pantau volume barang keluar dari transaksi penjualan untuk kebutuhan restock.',
-    cards: [
-      { label: 'Nilai Penjualan Barang', value: 'Rp 0', icon: CreditCard, key: 'sales' },
-      { label: 'Total Unit Keluar', value: '0', icon: PackageCheck, key: 'items' },
-      { label: 'Frekuensi Order', value: '0', icon: ShoppingCart, key: 'orders' },
-    ],
+    title: 'Ringkasan Pergerakan Barang',
+    subtitle: 'Pantau volume barang keluar dari penjualan untuk kebutuhan restock.',
   },
 } as const;
 
 const ranges = [
-  { label: '1 hari', days: 1 },
+  { label: 'Hari ini', days: 1 },
   { label: '3 hari', days: 3 },
   { label: '7 hari', days: 7 },
   { label: '14 hari', days: 14 },
-  { label: '1 bulan', days: 30 },
+  { label: '30 hari', days: 30 },
 ];
 
 export const DashboardView: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNavigate }) => {
@@ -59,47 +42,48 @@ export const DashboardView: React.FC<{ onNavigate: (tab: string) => void }> = ({
   const [selectedRange, setSelectedRange] = useState('7 hari');
   const [report, setReport] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const selectedDays = ranges.find((range) => range.label === selectedRange)?.days ?? 7;
 
-  useEffect(() => {
+  const loadDashboard = useCallback(async () => {
     if (!currentBranch) return;
-    const loadDashboard = async () => {
-      setLoading(true);
-      try {
-        const end = new Date();
-        const start = new Date(end);
-        start.setDate(start.getDate() - (selectedDays - 1));
-        const toDate = (date: Date) => {
-          const year = date.getFullYear();
-          const month = String(date.getMonth() + 1).padStart(2, '0');
-          const day = String(date.getDate()).padStart(2, '0');
-          return `${year}-${month}-${day}`;
-        };
-        const data = await apiRequest<ReportData>(`/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`);
-        setReport(data);
-      } catch (error) {
-        console.error('Gagal memuat ringkasan dashboard:', error);
-        setReport(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadDashboard();
+    setLoading(true);
+    setError(null);
+    try {
+      const end = new Date();
+      const start = new Date(end);
+      start.setDate(start.getDate() - (selectedDays - 1));
+      const toDate = (date: Date) => {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+      const data = await apiRequest<ReportData>(
+        `/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`
+      );
+      setReport(data);
+    } catch (err: any) {
+      setError(err?.message || 'Gagal memuat ringkasan data dari server.');
+      setReport(null);
+    } finally {
+      setLoading(false);
+    }
   }, [currentBranch, selectedDays]);
 
-  const formatIDR = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value);
-  const summary = report?.summary;
-  const cards = content.cards.map((card) => {
-    if (!summary) return card;
-    const values: Record<string, string> = {
-      sales: formatIDR(summary.total_sales),
-      orders: new Intl.NumberFormat('id-ID').format(summary.total_orders),
-      items: new Intl.NumberFormat('id-ID').format(summary.items_sold),
-      average: formatIDR(summary.average_order_value),
-    };
-    return { ...card, value: values[card.key] };
-  });
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
+  const formatIDR = (value: number) =>
+    new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0,
+    }).format(value || 0);
+
+  const summary = report?.summary;
   const paymentTotal = (summary?.cash_sales ?? 0) + (summary?.non_cash_sales ?? 0);
   const cashPercent = paymentTotal ? Math.round(((summary?.cash_sales ?? 0) / paymentTotal) * 100) : 0;
   const topProducts = report?.top_products?.slice(0, 5) ?? [];
@@ -111,15 +95,15 @@ export const DashboardView: React.FC<{ onNavigate: (tab: string) => void }> = ({
     if (user?.role === 'owner') {
       return [
         { tab: 'pos', label: 'Buka Kasir POS', desc: 'Mulai transaksi penjualan baru' },
-        { tab: 'reports', label: 'Laporan Penjualan', desc: 'Analisis omset dan performa' },
-        { tab: 'inventory', label: 'Manajemen Stok', desc: 'Cek stok barang & mutasi' },
-        { tab: 'settings', label: 'Pengaturan Toko', desc: 'Kelola cabang & staf' },
+        { tab: 'reports', label: 'Laporan Penjualan', desc: 'Rekapitulasi omset dan cetak PDF' },
+        { tab: 'inventory', label: 'Manajemen Stok', desc: 'Periksa stok barang dan mutasi' },
+        { tab: 'settings', label: 'Pengaturan Toko', desc: 'Kelola cabang dan akun staf' },
       ];
     }
     if (user?.role === 'inventory_staff') {
       return [
         { tab: 'inventory', label: 'Inventaris Produk', desc: 'Kelola stok fisik gudang' },
-        { tab: 'suppliers', label: 'Supplier & Restock', desc: 'Input pasokan barang masuk' },
+        { tab: 'suppliers', label: 'Supplier & Pasokan', desc: 'Catat penerimaan barang masuk' },
       ];
     }
     if (user?.role === 'cashier') {
@@ -137,218 +121,294 @@ export const DashboardView: React.FC<{ onNavigate: (tab: string) => void }> = ({
   }, [user?.role]);
 
   return (
-    <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-5 space-y-6">
-      {/* Top Header Section */}
-      <header className="flex flex-col gap-4 border-b border-white/[0.07] pb-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      {/* Header */}
+      <header className="flex flex-col gap-4 border-b border-[var(--line)] pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400">Ringkasan Sistem</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            {currentBranch && (
-              <span className="text-xs text-slate-400">
-                • Cabang <strong className="text-white font-medium">{currentBranch.name}</strong>
-              </span>
-            )}
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">{content.title}</h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-slate-400">Halo, {user?.full_name}. {content.subtitle}</p>
+          <p className="text-xs font-mono text-[var(--accent-text)] font-semibold mb-1">
+            {currentBranch ? currentBranch.name : 'Cabang Aktif'}
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">{content.title}</h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Halo, {user?.full_name}. {content.subtitle}
+          </p>
         </div>
 
-        {/* Period Filter Selector */}
-        <div className="flex items-center gap-2 self-start lg:self-auto">
-          <div className="flex items-center gap-1 bg-[#0b1019] border border-white/[0.08] p-1 rounded-lg">
-            {ranges.map((range) => (
+        {/* Period Filter */}
+        <div
+          role="group"
+          aria-label="Filter rentang waktu"
+          className="inline-flex flex-wrap items-center gap-1 bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start lg:self-auto"
+        >
+          {ranges.map((range) => {
+            const active = selectedRange === range.label;
+            return (
               <button
                 key={range.label}
+                type="button"
+                aria-pressed={active}
                 onClick={() => setSelectedRange(range.label)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                  selectedRange === range.label
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {range.label}
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </header>
 
-      {/* KPI Cards Row */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map(({ label, value, icon: Icon }) => (
-          <div
-            key={label}
-            className="bg-[#0e1520] border border-white/[0.07] rounded-xl p-4 sm:p-5 flex flex-col justify-between hover:border-white/[0.12] transition-colors"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-400">{label}</span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                <Icon className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-4">
-              <p className="text-xl sm:text-2xl font-bold tracking-tight text-white font-mono">{value}</p>
-              <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
-                <span>Periode {selectedRange} terakhir</span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Top Products & Payment Breakdown */}
-      <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-        {/* Top Products Volume */}
-        <div className="rounded-xl border border-white/[0.07] bg-[#0e1520] p-4 sm:p-5">
-          <div className="flex items-start justify-between border-b border-white/[0.06] pb-3">
+      {/* Error State (R-27) */}
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 text-sm">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-emerald-400">Volume Terlaris</p>
-              <h2 className="mt-0.5 text-sm sm:text-base font-bold text-white">Produk Paling Banyak Dibeli</h2>
+              <p className="font-semibold">Gagal memuat ringkasan dashboard</p>
+              <p className="text-xs opacity-90 mt-0.5">{error}</p>
             </div>
-            {loading && <span className="text-xs text-emerald-400 font-mono animate-pulse">Memperbarui...</span>}
+          </div>
+          <button
+            type="button"
+            onClick={loadDashboard}
+            className="btn-secondary px-3 text-xs flex items-center gap-1.5 self-start sm:self-auto shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Coba Lagi</span>
+          </button>
+        </div>
+      )}
+
+      {/* Primary Focal Metric + Operational Ledger Strip */}
+      <section aria-label="Ringkasan angka penjualan" className="grid gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-5 surface-card rounded-xl p-5 flex flex-col justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Total Omset ({selectedRange})
+            </p>
+            {loading ? (
+              <div className="h-9 w-48 bg-[var(--surface-2)] rounded mt-3 animate-pulse" />
+            ) : (
+              <p className="mt-2 text-3xl font-bold font-mono tracking-tight text-[var(--text-primary)]">
+                {formatIDR(summary?.total_sales ?? 0)}
+              </p>
+            )}
+          </div>
+          <div className="mt-5 pt-3 border-t border-[var(--line-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <span>Rata-rata per transaksi</span>
+            <span className="font-mono font-semibold text-[var(--text-primary)]">
+              {loading ? '...' : formatIDR(summary?.average_order_value ?? 0)}
+            </span>
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 surface-card rounded-xl p-5 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--line-subtle)]">
+          <div className="pb-4 sm:pb-0 sm:pr-5 flex flex-col justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Transaksi Selesai
+            </span>
+            <p className="mt-2 text-2xl font-bold font-mono text-[var(--text-primary)]">
+              {loading ? '...' : new Intl.NumberFormat('id-ID').format(summary?.total_orders ?? 0)}
+            </p>
+            <span className="mt-2 text-xs text-[var(--text-muted)]">Struk tercetak</span>
           </div>
 
-          {topProducts.length ? (
-            <div className="mt-4 space-y-3.5">
+          <div className="py-4 sm:py-0 sm:px-5 flex flex-col justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Item Terjual
+            </span>
+            <p className="mt-2 text-2xl font-bold font-mono text-[var(--text-primary)]">
+              {loading ? '...' : new Intl.NumberFormat('id-ID').format(summary?.items_sold ?? 0)}
+            </p>
+            <span className="mt-2 text-xs text-[var(--text-muted)]">Total unit fisik</span>
+          </div>
+
+          <div className="pt-4 sm:pt-0 sm:pl-5 flex flex-col justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Porsi Tunai
+            </span>
+            <p className="mt-2 text-2xl font-bold font-mono text-[var(--accent-text)]">
+              {loading ? '...' : `${cashPercent}%`}
+            </p>
+            <span className="mt-2 text-xs text-[var(--text-muted)]">
+              Dari total {formatIDR(paymentTotal)}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Split: Top Products & Payment Breakdown */}
+      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+        {/* Top Products */}
+        <section className="surface-card rounded-xl p-5">
+          <div className="flex items-center justify-between border-b border-[var(--line-subtle)] pb-3 mb-4">
+            <div>
+              <h2 className="text-base font-bold text-[var(--text-primary)]">Produk Paling Banyak Terjual</h2>
+              <p className="text-xs text-[var(--text-muted)]">Berdasarkan kuantitas unit pada periode {selectedRange}</p>
+            </div>
+            {loading && <span className="text-xs font-mono text-[var(--text-muted)]">Memuat...</span>}
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-10 bg-[var(--surface-2)] rounded animate-pulse" />
+              ))}
+            </div>
+          ) : topProducts.length > 0 ? (
+            <div className="space-y-4">
               {topProducts.map((product, idx) => (
                 <div key={product.product_id} className="space-y-1.5">
-                  <div className="flex justify-between items-baseline text-xs">
-                    <div className="flex items-center gap-2 truncate">
-                      <span className="w-5 h-5 rounded bg-white/[0.04] border border-white/[0.08] text-slate-400 text-[10px] font-mono font-bold flex items-center justify-center shrink-0">
+                  <div className="flex justify-between items-baseline gap-2 text-xs sm:text-sm">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 h-6 rounded bg-[var(--surface-2)] border border-[var(--line)] text-[var(--text-secondary)] text-xs font-mono font-semibold flex items-center justify-center shrink-0">
                         {idx + 1}
                       </span>
-                      <span className="truncate font-semibold text-slate-200">{product.product_name}</span>
+                      <span className="truncate font-semibold text-[var(--text-primary)]">{product.product_name}</span>
                     </div>
-                    <div className="text-right shrink-0 font-mono">
-                      <span className="text-emerald-400 font-bold">{product.total_qty}</span>
-                      <span className="text-slate-500 text-[11px] ml-1">terjual</span>
-                      <span className="text-slate-400 text-[11px] ml-2">({formatIDR(product.total_sales)})</span>
+                    <div className="text-right shrink-0 font-mono text-xs">
+                      <span className="font-bold text-[var(--accent-text)]">{product.total_qty} unit</span>
+                      <span className="text-[var(--text-muted)] ml-2">{formatIDR(product.total_sales)}</span>
                     </div>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
                     <div
-                      className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                      style={{ width: `${Math.max((product.total_qty / maxProductQty) * 100, 5)}%` }}
+                      className="h-full rounded-full bg-[var(--accent)]"
+                      style={{ width: `${Math.max((product.total_qty / maxProductQty) * 100, 4)}%` }}
                     />
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="mt-8 flex min-h-32 flex-col items-center justify-center rounded-lg border border-dashed border-white/10 text-xs text-slate-500 text-center p-4">
-              <PackageCheck className="w-6 h-6 mb-2 text-slate-600 stroke-[1.5]" />
-              Belum ada data penjualan pada rentang periode ini.
+            <div className="py-10 px-4 text-center rounded-lg border border-dashed border-[var(--line)]">
+              <PackageCheck className="w-7 h-7 mx-auto mb-2 text-[var(--text-muted)]" aria-hidden="true" />
+              <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada penjualan pada periode ini</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Catat transaksi pertama melalui menu Kasir Penjualan.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('pos')}
+                className="btn-primary px-4 text-xs mt-4 inline-flex items-center gap-1.5"
+              >
+                <span>Buka Kasir</span>
+              </button>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Payment Composition Breakdown */}
-        <div className="rounded-xl border border-white/[0.07] bg-[#0e1520] p-4 sm:p-5 flex flex-col justify-between">
+        {/* Payment Breakdown */}
+        <section className="surface-card rounded-xl p-5 flex flex-col justify-between">
           <div>
-            <div className="border-b border-white/[0.06] pb-3">
-              <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-emerald-400">Komposisi Pendapatan</p>
-              <h2 className="mt-0.5 text-sm sm:text-base font-bold text-white">Metode Pembayaran Kasir</h2>
+            <div className="border-b border-[var(--line-subtle)] pb-3 mb-4">
+              <h2 className="text-base font-bold text-[var(--text-primary)]">Proporsi Tunai vs Non-Tunai</h2>
+              <p className="text-xs text-[var(--text-muted)]">Komposisi metode pembayaran cabang</p>
             </div>
 
-            <div className="mt-5 flex flex-col sm:flex-row items-center gap-5">
-              {/* Circular gauge */}
+            <div className="flex flex-col sm:flex-row items-center gap-5 py-2">
               <div
-                className="relative grid size-28 shrink-0 place-items-center rounded-full shadow-inner"
-                style={{ background: `conic-gradient(#10b981 ${cashPercent}%, #3b82f6 ${cashPercent}% 100%)` }}
+                aria-label={`Tunai ${cashPercent} persen, Non-Tunai ${100 - cashPercent} persen`}
+                className="relative grid size-28 shrink-0 place-items-center rounded-full"
+                style={{
+                  background: `conic-gradient(var(--accent) ${cashPercent}%, var(--info) ${cashPercent}% 100%)`,
+                }}
               >
-                <div className="grid size-20 place-items-center rounded-full bg-[#0e1520] border border-white/[0.06]">
-                  <span className="text-lg font-bold text-white font-mono">{cashPercent}%</span>
-                  <span className="text-[9px] font-mono text-slate-500 -mt-1">TUNAI</span>
+                <div className="grid size-20 place-items-center rounded-full bg-[var(--surface-1)] border border-[var(--line)]">
+                  <span className="text-lg font-bold text-[var(--text-primary)] font-mono">{cashPercent}%</span>
+                  <span className="text-[10px] font-mono text-[var(--text-muted)] -mt-1">TUNAI</span>
                 </div>
               </div>
 
-              {/* Legend details */}
-              <div className="flex flex-col gap-3 text-xs w-full">
-                <div className="flex items-center justify-between p-2 rounded-lg bg-black/20 border border-white/[0.04]">
+              <div className="flex flex-col gap-2.5 text-xs w-full">
+                <div className="flex items-center justify-between p-2.5 rounded-lg surface-inset">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                    <span className="text-slate-300">Tunai (Cash)</span>
+                    <span className="w-3 h-3 rounded-sm bg-[var(--accent)] shrink-0" aria-hidden="true" />
+                    <span className="font-medium text-[var(--text-secondary)]">Tunai (Cash)</span>
                   </div>
-                  <strong className="text-white font-mono">{formatIDR(summary?.cash_sales ?? 0)}</strong>
+                  <strong className="text-[var(--text-primary)] font-mono">{formatIDR(summary?.cash_sales ?? 0)}</strong>
                 </div>
 
-                <div className="flex items-center justify-between p-2 rounded-lg bg-black/20 border border-white/[0.04]">
+                <div className="flex items-center justify-between p-2.5 rounded-lg surface-inset">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
-                    <span className="text-slate-300">Non-Tunai (QRIS/Transfer)</span>
+                    <span className="w-3 h-3 rounded-sm bg-[var(--info)] shrink-0" aria-hidden="true" />
+                    <span className="font-medium text-[var(--text-secondary)]">Non-Tunai (QRIS/Debit)</span>
                   </div>
-                  <strong className="text-white font-mono">{formatIDR(summary?.non_cash_sales ?? 0)}</strong>
+                  <strong className="text-[var(--text-primary)] font-mono">
+                    {formatIDR(summary?.non_cash_sales ?? 0)}
+                  </strong>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="mt-6 border-t border-white/[0.07] pt-3 text-xs text-slate-400 flex justify-between items-center">
-            <span>Total omset periode ini</span>
-            <strong className="text-emerald-400 font-mono text-sm font-bold">{formatIDR(summary?.total_sales ?? 0)}</strong>
+          <div className="mt-5 border-t border-[var(--line-subtle)] pt-3 text-xs text-[var(--text-secondary)] flex justify-between items-center">
+            <span>Total terhitung</span>
+            <strong className="text-[var(--text-primary)] font-mono text-sm">
+              {formatIDR(summary?.total_sales ?? 0)}
+            </strong>
           </div>
-        </div>
+        </section>
       </div>
 
-      {/* Quick Action Shortcuts Grid */}
-      <div className="rounded-xl border border-white/[0.07] bg-[#0e1520] p-4 sm:p-5">
-        <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-emerald-400">Navigasi Langsung</p>
-        <h2 className="mt-0.5 text-sm sm:text-base font-bold text-white mb-3">Aksi Cepat Operasional</h2>
-
+      {/* Quick Actions */}
+      <section className="surface-card rounded-xl p-5">
+        <h2 className="text-base font-bold text-[var(--text-primary)] mb-3">Akses Cepat</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {quickActions.map(({ tab, label, desc }) => (
             <button
               key={tab}
+              type="button"
               onClick={() => onNavigate(tab)}
-              className="p-3.5 rounded-lg bg-[#080d15] hover:bg-[#111827] border border-white/[0.06] hover:border-emerald-500/30 text-left transition-all group cursor-pointer"
+              className="min-h-[64px] p-3.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--line)] text-left transition-colors group"
             >
               <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-slate-200 group-hover:text-emerald-300 transition-colors">
-                  {label}
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                <span className="text-sm font-semibold text-[var(--text-primary)]">{label}</span>
+                <ArrowRight
+                  className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-text)] transition-colors"
+                  aria-hidden="true"
+                />
               </div>
-              <p className="text-[11px] text-slate-500 leading-tight">{desc}</p>
+              <p className="text-xs text-[var(--text-muted)]">{desc}</p>
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Staff Leaderboard (Owner & Manager View) */}
+      {/* Cashier Leaderboard (Owner only when data exists) */}
       {user?.role === 'owner' && performers.length > 0 && (
-        <div className="rounded-xl border border-white/[0.07] bg-[#0e1520] p-4 sm:p-5">
-          <div className="border-b border-white/[0.06] pb-3 mb-4">
-            <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-emerald-400">Produktivitas Tim</p>
-            <h2 className="mt-0.5 text-sm sm:text-base font-bold text-white">Kontribusi Omset Per Kasir</h2>
+        <section className="surface-card rounded-xl p-5">
+          <div className="border-b border-[var(--line-subtle)] pb-3 mb-4">
+            <h2 className="text-base font-bold text-[var(--text-primary)]">Kinerja Kasir</h2>
+            <p className="text-xs text-[var(--text-muted)]">Kontribusi omset per petugas kasir pada periode {selectedRange}</p>
           </div>
-
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {performers.map((person) => (
-              <div key={person.cashier_name} className="p-3 bg-[#080d15] border border-white/[0.06] rounded-lg">
+              <div key={person.cashier_name} className="p-3.5 surface-inset rounded-lg">
                 <div className="flex justify-between items-baseline mb-2 text-xs">
-                  <div className="flex items-center gap-2 truncate">
-                    <div className="w-6 h-6 rounded bg-emerald-500/10 text-emerald-400 font-mono font-bold text-[10px] flex items-center justify-center">
-                      {person.cashier_name.charAt(0).toUpperCase()}
-                    </div>
-                    <span className="font-semibold text-slate-200 truncate">{person.cashier_name}</span>
-                  </div>
-                  <span className="text-emerald-400 font-mono font-bold">{formatIDR(person.total_sales)}</span>
+                  <span className="font-semibold text-[var(--text-primary)] truncate">{person.cashier_name}</span>
+                  <span className="font-mono font-bold text-[var(--accent-text)]">{formatIDR(person.total_sales)}</span>
                 </div>
-                <div className="flex justify-between text-[11px] text-slate-500 mb-1.5 font-mono">
+                <div className="flex justify-between text-[11px] text-[var(--text-muted)] mb-2 font-mono">
                   <span>{person.total_orders} transaksi</span>
-                  <span>{Math.round((person.total_sales / maxPerformance) * 100)}% dari top</span>
+                  <span>{Math.round((person.total_sales / maxPerformance) * 100)}%</span>
                 </div>
-                <div className="h-1 rounded-full bg-white/[0.06]">
+                <div className="h-1.5 rounded-full bg-[var(--surface-3)]">
                   <div
-                    className="h-full rounded-full bg-emerald-500"
-                    style={{ width: `${Math.max((person.total_sales / maxPerformance) * 100, 5)}%` }}
+                    className="h-full rounded-full bg-[var(--accent)]"
+                    style={{ width: `${Math.max((person.total_sales / maxPerformance) * 100, 4)}%` }}
                   />
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

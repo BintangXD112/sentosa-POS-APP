@@ -1,23 +1,21 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import QRCodeSVG from 'react-qr-code';
-import { 
-  Search, 
-  Plus, 
-  Minus, 
-  Trash2, 
-  CreditCard, 
-  CheckCircle2, 
-  X, 
-  Printer, 
-  ShoppingBag, 
-  QrCode, 
-  Banknote, 
-  Building2, 
-  RefreshCw, 
-  Wifi, 
-  Receipt,
+import {
+  Search,
+  Plus,
+  Minus,
+  Trash2,
+  CreditCard,
+  CheckCircle2,
+  X,
+  Printer,
+  ShoppingBag,
+  QrCode,
+  Banknote,
+  Building2,
+  RefreshCw,
   RotateCcw,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuthStore } from '../store/authStore';
@@ -33,8 +31,8 @@ export const PosView: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Checkout dialog states
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer' | 'qris' | 'debit'>('cash');
@@ -42,17 +40,14 @@ export const PosView: React.FC = () => {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
-  // Receipt modal state
   const [completedSale, setCompletedSale] = useState<SaleDetail | null>(null);
 
-  // QRIS session state
   const [qrisStatus, setQrisStatus] = useState<'idle' | 'pending' | 'paid'>('idle');
   const [qrisPayUrl, setQrisPayUrl] = useState<string>('');
   const qrisPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Keyboard shortcut: '/' to focus search, 'Escape' to clear or close modals
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === '/' && document.activeElement !== searchInputRef.current && !isCheckoutOpen && !completedSale) {
@@ -69,18 +64,19 @@ export const PosView: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isCheckoutOpen, completedSale, isMobileCartOpen]);
 
-  const loadCategories = async () => {
+  const loadCategories = useCallback(async () => {
     try {
       const res = await apiRequest<{ categories: Category[] }>('/categories');
       setCategories(res.categories || []);
     } catch (e) {
       console.error(e);
     }
-  };
+  }, []);
 
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     if (!currentBranch) return;
     setLoading(true);
+    setLoadError(null);
     try {
       let url = `/products?limit=150`;
       if (searchQuery) url += `&q=${encodeURIComponent(searchQuery)}`;
@@ -88,30 +84,30 @@ export const PosView: React.FC = () => {
 
       const res = await apiRequest<{ products: Product[] }>(url);
       setProducts(res.products || []);
-    } catch (e) {
-      console.error('Failed to load products', e);
+    } catch (e: any) {
+      setLoadError(e?.message || 'Gagal memuat daftar produk cabang.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentBranch, selectedCategory, searchQuery]);
 
   useEffect(() => {
     loadCategories();
-  }, [currentBranch]);
+  }, [loadCategories, currentBranch]);
 
   useEffect(() => {
     loadProducts();
-  }, [currentBranch, selectedCategory, searchQuery]);
+  }, [loadProducts]);
 
   const subtotal = getSubtotal();
+  const totalCartItems = items.reduce((acc, i) => acc + i.quantity, 0);
 
-  const formatIDR = (val: number) => {
-    return new Intl.NumberFormat('id-ID', {
+  const formatIDR = (val: number) =>
+    new Intl.NumberFormat('id-ID', {
       style: 'currency',
       currency: 'IDR',
       maximumFractionDigits: 0,
-    }).format(val);
-  };
+    }).format(val || 0);
 
   const stopQrisPoll = useCallback(() => {
     if (qrisPollRef.current) {
@@ -120,48 +116,46 @@ export const PosView: React.FC = () => {
     }
   }, []);
 
-  // Start QRIS session when QRIS tab is selected
-  const startQrisSession = useCallback(async (amount: number) => {
-    try {
-      setQrisStatus('pending');
-      const res = await apiRequest<{ session_id: string; pay_url?: string; server_ip?: string }>('/qris/session', {
-        method: 'POST',
-        body: JSON.stringify({ amount }),
-      });
-      const sid = res.session_id;
-
-      // Use backend resolved LAN IP or direct pay_url so devices on the same Wi-Fi can open it
-      let payUrl = res.pay_url;
-      if (!payUrl) {
-        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-          const host = res.server_ip || window.location.hostname;
-          payUrl = `http://${host}:8080/api/v1/qris/confirm/${sid}`;
-        } else {
-          payUrl = `${window.location.origin}/api/v1/qris/confirm/${sid}`;
-        }
-      }
-      setQrisPayUrl(payUrl);
-
-      // Poll for payment status every 2 seconds
-      stopQrisPoll();
-      qrisPollRef.current = setInterval(async () => {
-        try {
-          const status = await apiRequest<{ status: string }>(`/qris/status/${sid}`);
-          if (status.status === 'paid') {
-            setQrisStatus('paid');
-            stopQrisPoll();
+  const startQrisSession = useCallback(
+    async (amount: number) => {
+      try {
+        setQrisStatus('pending');
+        const res = await apiRequest<{ session_id: string; pay_url?: string; server_ip?: string }>('/qris/session', {
+          method: 'POST',
+          body: JSON.stringify({ amount }),
+        });
+        const sid = res.session_id;
+        let payUrl = res.pay_url;
+        if (!payUrl) {
+          if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+            const host = res.server_ip || window.location.hostname;
+            payUrl = `http://${host}:8080/api/v1/qris/confirm/${sid}`;
+          } else {
+            payUrl = `${window.location.origin}/api/v1/qris/confirm/${sid}`;
           }
-        } catch {
-          // silently ignore poll errors
         }
-      }, 2000);
-    } catch (err: any) {
-      setCheckoutError('Gagal membuat sesi QRIS: ' + err.message);
-      setQrisStatus('idle');
-    }
-  }, [stopQrisPoll]);
+        setQrisPayUrl(payUrl);
 
-  // Cleanup poll on unmount
+        stopQrisPoll();
+        qrisPollRef.current = setInterval(async () => {
+          try {
+            const status = await apiRequest<{ status: string }>(`/qris/status/${sid}`);
+            if (status.status === 'paid') {
+              setQrisStatus('paid');
+              stopQrisPoll();
+            }
+          } catch {
+            // silent poll error
+          }
+        }, 2000);
+      } catch (err: any) {
+        setCheckoutError('Gagal membuat sesi QRIS: ' + (err?.message || 'Kesalahan server'));
+        setQrisStatus('idle');
+      }
+    },
+    [stopQrisPoll]
+  );
+
   useEffect(() => () => stopQrisPoll(), [stopQrisPoll]);
 
   const handleOpenCheckout = () => {
@@ -169,11 +163,13 @@ export const PosView: React.FC = () => {
     setPaymentMethod('cash');
     setCheckoutError(null);
     setQrisStatus('idle');
+    setIsMobileCartOpen(false);
     setIsCheckoutOpen(true);
   };
 
   const handleSelectPaymentMethod = (method: 'cash' | 'transfer' | 'qris' | 'debit') => {
     setPaymentMethod(method);
+    setCheckoutError(null);
     if (method === 'qris' && qrisStatus === 'idle') {
       startQrisSession(subtotal);
     }
@@ -185,14 +181,16 @@ export const PosView: React.FC = () => {
 
   const executeCheckout = async () => {
     if (!currentBranch) return;
+    if (paymentMethod === 'cash' && cashTendered < subtotal) {
+      setCheckoutError('Jumlah uang tunai kurang dari total tagihan.');
+      return;
+    }
     setCheckoutLoading(true);
     setCheckoutError(null);
 
-    const idempotencyKey = crypto.randomUUID();
-
     try {
       const payload = {
-        idempotency_key: idempotencyKey,
+        idempotency_key: crypto.randomUUID(),
         items: items.map((i) => ({
           product_id: i.product.id,
           quantity: i.quantity,
@@ -209,149 +207,251 @@ export const PosView: React.FC = () => {
         body: JSON.stringify(payload),
       });
 
-      // Clear cart
       clearCart();
       setIsCheckoutOpen(false);
+      stopQrisPoll();
 
-      // Fetch complete sale detail for receipt
       const detail = await apiRequest<SaleDetail>(`/sales/${res.sale_id}`);
       setCompletedSale(detail);
-
-      // Refresh product stock
       loadProducts();
     } catch (err: any) {
-      setCheckoutError(err.message || 'Checkout gagal');
+      setCheckoutError(err?.message || 'Checkout gagal diproses.');
     } finally {
       setCheckoutLoading(false);
     }
   };
 
-  return (
-    <div className="max-w-[1500px] mx-auto px-3 sm:px-6 py-4 pb-28 lg:pb-8">
-      {/* Top Header Bar */}
-      <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/[0.07] pb-3.5">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-            <Receipt className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">Kasir Penjualan</h1>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                TERMINAL AKTIF
-              </span>
-            </div>
-            <p className="text-xs text-slate-400">Pilih produk dari katalog atau scan barcode untuk menambahkan pesanan</p>
-          </div>
-        </div>
+  const quickCashOptions = Array.from(
+    new Set([subtotal, 20000, 50000, 100000, 200000].filter((v) => v >= subtotal))
+  ).slice(0, 4);
 
-        <div className="flex items-center gap-2 sm:gap-3 self-end sm:self-auto">
-          {currentBranch && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/[0.08] bg-[#0c121c] text-slate-300">
-              <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>{currentBranch.name}</span>
-            </div>
-          )}
-          <span className="hidden md:inline-flex items-center gap-1.5 text-xs text-slate-500 pl-1 font-mono">
-            Pencarian <kbd>/</kbd>
-          </span>
+  const renderCartContent = () => (
+    <>
+      <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-bold text-[var(--text-primary)]">Pesanan Aktif</h2>
+          <p className="text-xs font-mono text-[var(--text-muted)]">{totalCartItems} item dipilih</p>
         </div>
+        {items.length > 0 && (
+          <button
+            type="button"
+            onClick={clearCart}
+            className="min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[var(--danger-text)] hover:bg-[var(--danger-soft)] transition-colors"
+          >
+            Kosongkan
+          </button>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5">
-        {/* Left Column: Catalog Search, Filters, and Product Grid (8 cols on desktop) */}
-        <div className="lg:col-span-8 space-y-3.5">
-          {/* Search & Category Filter Toolbar */}
-          <div className="bg-[#0e1520] border border-white/[0.07] rounded-xl p-3 shadow-sm space-y-2.5">
+      <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+        {items.length === 0 ? (
+          <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center p-4">
+            <ShoppingBag className="w-8 h-8 text-[var(--text-muted)] mb-2" aria-hidden="true" />
+            <p className="text-sm font-semibold text-[var(--text-primary)]">Keranjang masih kosong</p>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              Pilih produk di sebelah kiri untuk mulai mencatat pesanan.
+            </p>
+          </div>
+        ) : (
+          items.map((item) => (
+            <div key={item.product.id} className="p-3 rounded-lg surface-inset space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug">{item.product.name}</p>
+                  <p className="text-xs font-mono text-[var(--text-muted)]">{formatIDR(item.product.selling_price)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeItem(item.product.id)}
+                  aria-label={`Hapus ${item.product.name} dari keranjang`}
+                  className="w-9 h-9 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:bg-[var(--danger-soft)] shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <div className="inline-flex items-center border border-[var(--line)] rounded-lg bg-[var(--surface-1)]">
+                  <button
+                    type="button"
+                    onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
+                    aria-label={`Kurangi jumlah ${item.product.name}`}
+                    className="w-10 h-10 flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--surface-2)] rounded-l-lg"
+                  >
+                    <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="w-10 text-center text-sm font-mono font-bold text-[var(--text-primary)]">
+                    {item.quantity}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
+                    disabled={item.quantity >= item.product.stock}
+                    aria-label={`Tambah jumlah ${item.product.name}`}
+                    className="w-10 h-10 flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--surface-2)] disabled:opacity-40 rounded-r-lg"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <span className="text-sm font-mono font-bold text-[var(--text-primary)]">
+                  {formatIDR(item.product.selling_price * item.quantity)}
+                </span>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="p-4 border-t border-[var(--line)] bg-[var(--surface-2)] space-y-3">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium text-[var(--text-secondary)]">Total Tagihan</span>
+          <span className="text-xl font-bold font-mono text-[var(--text-primary)]">{formatIDR(subtotal)}</span>
+        </div>
+
+        <button
+          type="button"
+          disabled={items.length === 0}
+          onClick={handleOpenCheckout}
+          className="btn-primary w-full text-sm flex items-center justify-center gap-2"
+        >
+          <CreditCard className="w-4 h-4" aria-hidden="true" />
+          <span>Bayar ({formatIDR(subtotal)})</span>
+        </button>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5 pb-28 lg:pb-8">
+      {/* Header */}
+      <header className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[var(--line)] pb-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Kasir Penjualan</h1>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Pilih produk atau tekan <kbd>/</kbd> untuk mencari nama, SKU, atau barcode.
+          </p>
+        </div>
+
+        {currentBranch && (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--line)] bg-[var(--surface-1)] text-[var(--text-primary)] self-start sm:self-auto">
+            <Building2 className="w-3.5 h-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+            <span>{currentBranch.name}</span>
+          </div>
+        )}
+      </header>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Catalog Column */}
+        <div className="lg:col-span-8 space-y-4">
+          <div className="surface-card rounded-xl p-3 space-y-3">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <label htmlFor="pos-search-input" className="sr-only">
+                Cari nama produk, SKU, atau barcode
+              </label>
+              <Search
+                className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
               <input
                 ref={searchInputRef}
+                id="pos-search-input"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama produk, SKU, barcode..."
-                className="w-full pl-10 pr-20 py-2.5 bg-[#080d15] border border-white/[0.08] rounded-lg text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/20 transition-all font-sans"
+                placeholder="Cari nama produk, SKU, atau barcode..."
+                className="input-field w-full pl-10 pr-12 text-sm"
               />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                {searchQuery ? (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                    title="Hapus filter"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                ) : (
-                  <kbd className="hidden sm:inline-block text-[10px] text-slate-500 border border-white/10 bg-white/5 px-1.5 py-0.5 rounded font-mono">
-                    /
-                  </kbd>
-                )}
-              </div>
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Hapus kata kunci pencarian"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
 
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs scrollbar-none">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Kategori produk">
               <button
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === ''}
                 onClick={() => setSelectedCategory('')}
-                className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all cursor-pointer ${
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
                   selectedCategory === ''
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold'
-                    : 'bg-white/[0.03] text-slate-400 border border-white/[0.06] hover:text-slate-200 hover:bg-white/[0.06]'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                    : 'bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                Semua Produk ({products.length})
+                Semua ({products.length})
               </button>
-              {categories.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setSelectedCategory(c.id)}
-                  className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all cursor-pointer ${
-                    selectedCategory === c.id
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold'
-                      : 'bg-white/[0.03] text-slate-400 border border-white/[0.06] hover:text-slate-200 hover:bg-white/[0.06]'
-                  }`}
-                >
-                  {c.name}
-                </button>
-              ))}
+              {categories.map((c) => {
+                const selected = selectedCategory === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setSelectedCategory(c.id)}
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
+                      selected
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                        : 'bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Product Grid Area */}
-          {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3">
+          {loadError ? (
+            <div
+              role="alert"
+              className="surface-card rounded-xl p-6 text-center space-y-3 border-[var(--danger-border)]"
+            >
+              <AlertCircle className="w-7 h-7 text-[var(--danger-text)] mx-auto" aria-hidden="true" />
+              <p className="text-sm font-semibold text-[var(--text-primary)]">Gagal memuat katalog produk</p>
+              <p className="text-xs text-[var(--text-secondary)]">{loadError}</p>
+              <button type="button" onClick={loadProducts} className="btn-secondary px-4 text-xs inline-flex items-center gap-1.5">
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Muat Ulang</span>
+              </button>
+            </div>
+          ) : loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
               {[...Array(8)].map((_, idx) => (
-                <div key={idx} className="h-36 bg-[#0e1520]/80 border border-white/[0.05] rounded-xl p-3 flex flex-col justify-between animate-pulse">
-                  <div className="space-y-2">
-                    <div className="h-3 w-16 bg-white/5 rounded" />
-                    <div className="h-4 w-3/4 bg-white/10 rounded" />
-                    <div className="h-3 w-1/2 bg-white/5 rounded" />
-                  </div>
-                  <div className="h-4 w-20 bg-white/10 rounded" />
-                </div>
+                <div key={idx} className="h-36 surface-card rounded-xl p-3 animate-pulse" />
               ))}
             </div>
           ) : products.length === 0 ? (
-            <div className="bg-[#0e1520] border border-white/[0.07] rounded-xl p-12 text-center text-slate-400">
-              <div className="w-12 h-12 rounded-xl bg-white/[0.03] border border-white/[0.07] flex items-center justify-center mx-auto mb-3 text-slate-500">
-                <ShoppingBag className="w-6 h-6 stroke-[1.5]" />
-              </div>
-              <p className="text-sm font-semibold text-slate-200">Tidak ada produk ditemukan</p>
-              <p className="text-xs text-slate-500 mt-1">Coba gunakan kata kunci lain atau pilih kategori Semua Produk</p>
-              {searchQuery && (
+            <div className="surface-card rounded-xl p-10 text-center">
+              <ShoppingBag className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2" aria-hidden="true" />
+              <p className="text-sm font-semibold text-[var(--text-primary)]">Produk tidak ditemukan</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1">
+                Ubah kata kunci pencarian atau pilih kategori Semua.
+              </p>
+              {(searchQuery || selectedCategory) && (
                 <button
-                  onClick={() => setSearchQuery('')}
-                  className="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 border border-white/10 transition-colors cursor-pointer"
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategory('');
+                  }}
+                  className="btn-secondary px-4 text-xs mt-4 inline-flex items-center gap-1.5"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Pencarian</span>
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Reset Filter</span>
                 </button>
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
               {products.map((p) => {
                 const isOutOfStock = p.stock <= 0;
                 const isLowStock = p.stock > 0 && p.stock <= 5;
@@ -359,708 +459,351 @@ export const PosView: React.FC = () => {
                 const cartQty = cartItem?.quantity || 0;
 
                 return (
-                  <div
+                  <button
                     key={p.id}
-                    onClick={() => !isOutOfStock && addItem(p)}
-                    className={`group relative bg-[#0e1520] border rounded-xl p-3 flex flex-col justify-between transition-all select-none ${
+                    type="button"
+                    disabled={isOutOfStock}
+                    onClick={() => addItem(p)}
+                    aria-label={`${p.name}, harga ${formatIDR(p.selling_price)}, stok ${p.stock}`}
+                    className={`text-left surface-card rounded-xl p-3.5 flex flex-col justify-between min-h-[138px] transition-colors ${
                       isOutOfStock
-                        ? 'opacity-40 border-white/[0.04] cursor-not-allowed'
+                        ? 'opacity-50'
                         : cartQty > 0
-                        ? 'border-emerald-500/50 bg-emerald-500/[0.03] shadow-sm hover:border-emerald-400 cursor-pointer active:scale-[0.99]'
-                        : 'border-white/[0.07] hover:border-white/20 hover:bg-[#121a28] cursor-pointer active:scale-[0.99]'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'hover:border-[var(--line-strong)] hover:bg-[var(--surface-2)]'
                     }`}
                   >
-                    <div>
-                      {/* Top Bar: SKU & Stock Tag */}
-                      <div className="flex items-center justify-between gap-1 mb-2">
-                        <span className="text-[10px] text-slate-500 font-mono tracking-wider truncate">
-                          {p.sku}
-                        </span>
+                    <div className="w-full">
+                      <div className="flex items-center justify-between gap-1.5 mb-2">
+                        <span className="text-[11px] font-mono text-[var(--text-muted)] truncate">{p.sku}</span>
                         <span
-                          className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded ${
+                          className={`text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded border ${
                             isOutOfStock
-                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                              ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
                               : isLowStock
-                              ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-                              : 'bg-white/[0.04] text-slate-300 border border-white/[0.06]'
+                              ? 'bg-[var(--warning-soft)] text-[var(--warning-text)] border-[var(--warning-border)]'
+                              : 'bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)]'
                           }`}
                         >
                           {p.stock > 0 ? `${p.stock} ${p.unit_symbol || 'pcs'}` : 'Habis'}
                         </span>
                       </div>
 
-                      {/* Product Name */}
-                      <h3 className="text-xs sm:text-[13px] font-semibold text-slate-100 line-clamp-2 leading-snug group-hover:text-emerald-300 transition-colors">
+                      <h3 className="text-sm font-semibold text-[var(--text-primary)] line-clamp-2 leading-snug">
                         {p.name}
                       </h3>
-
                       {p.category_name && (
-                        <span className="text-[10px] text-slate-400 mt-1 block truncate">
-                          {p.category_name}
-                        </span>
+                        <p className="text-xs text-[var(--text-muted)] mt-1 truncate">{p.category_name}</p>
                       )}
                     </div>
 
-                    {/* Price and Cart Status */}
-                    <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex items-center justify-between">
-                      <span className="text-xs sm:text-sm font-bold text-emerald-400 font-mono tracking-tight">
+                    <div className="w-full mt-3 pt-2.5 border-t border-[var(--line-subtle)] flex items-center justify-between">
+                      <span className="text-sm font-bold font-mono text-[var(--accent-text)]">
                         {formatIDR(p.selling_price)}
                       </span>
-
                       {cartQty > 0 ? (
-                        <div className="flex items-center gap-1">
-                          <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 font-bold font-mono text-xs shadow-sm">
-                            {cartQty}
-                          </span>
-                        </div>
+                        <span className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-mono font-bold text-xs">
+                          {cartQty}x
+                        </span>
                       ) : (
-                        <div
-                          className={`w-6 h-6 rounded-md flex items-center justify-center transition-all ${
-                            isOutOfStock
-                              ? 'bg-white/[0.02] text-slate-600'
-                              : 'bg-white/[0.04] border border-white/[0.08] text-slate-400 group-hover:bg-emerald-500/20 group-hover:border-emerald-500/40 group-hover:text-emerald-300'
-                          }`}
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </div>
+                        <Plus className="w-4 h-4 text-[var(--text-muted)]" aria-hidden="true" />
                       )}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Desktop Sticky Cart Panel (Right Column, 4 cols) */}
-        <div className="hidden lg:block lg:col-span-4">
-          <div className="bg-[#0e1520] border border-white/[0.07] rounded-xl shadow-xl flex flex-col h-[calc(100vh-90px)] sticky top-4">
-            {/* Cart Header */}
-            <div className="p-3.5 border-b border-white/[0.07] flex items-center justify-between bg-black/15">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                  <ShoppingBag className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold text-white tracking-tight">Pesanan Aktif</h2>
-                  <p className="text-[10px] text-slate-400 font-mono">
-                    {items.reduce((acc, i) => acc + i.quantity, 0)} item
-                  </p>
-                </div>
-              </div>
-              {items.length > 0 && (
-                <button
-                  onClick={clearCart}
-                  className="text-xs text-slate-400 hover:text-rose-400 flex items-center gap-1 transition-colors px-2 py-1 rounded-md hover:bg-rose-500/10 cursor-pointer"
-                  title="Kosongkan seluruh keranjang"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Kosongkan</span>
-                </button>
-              )}
-            </div>
-
-            {/* Cart Items List */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-2">
-              {items.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-500 py-12 px-4 text-center">
-                  <div className="w-12 h-12 rounded-xl bg-white/[0.02] border border-dashed border-white/10 flex items-center justify-center mb-3">
-                    <ShoppingBag className="w-6 h-6 text-slate-600 stroke-[1.5]" />
-                  </div>
-                  <p className="text-xs font-semibold text-slate-300">Keranjang Masih Kosong</p>
-                  <p className="text-[11px] text-slate-500 mt-1 max-w-[200px] leading-relaxed">
-                    Klik produk di katalog atau gunakan tombol tambah untuk memasukkan item
-                  </p>
-                </div>
-              ) : (
-                items.map((i) => (
-                  <div
-                    key={i.product.id}
-                    className="bg-[#080d15]/80 hover:bg-[#080d15] border border-white/[0.06] hover:border-white/[0.12] rounded-lg p-2.5 flex flex-col justify-between transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-semibold text-slate-100 truncate">{i.product.name}</div>
-                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                          {formatIDR(i.product.selling_price)} / {i.product.unit_symbol || 'pcs'}
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => removeItem(i.product.id)}
-                        className="text-slate-500 hover:text-rose-400 transition-colors p-1 rounded hover:bg-rose-500/10 cursor-pointer"
-                        title="Hapus item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-1">
-                      {/* Quantity Stepper */}
-                      <div className="flex items-center gap-0.5 bg-black/40 rounded-md border border-white/10 p-0.5">
-                        <button
-                          onClick={() => updateQuantity(i.product.id, i.quantity - 1)}
-                          className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="w-7 text-center text-xs font-bold text-white font-mono">
-                          {i.quantity}
-                        </span>
-                        <button
-                          onClick={() => updateQuantity(i.product.id, i.quantity + 1)}
-                          disabled={i.quantity >= i.product.stock}
-                          className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-20 active:scale-95 transition-all cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      {/* Line Subtotal */}
-                      <div className="text-xs font-bold text-emerald-400 font-mono">
-                        {formatIDR(i.product.selling_price * i.quantity)}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Cart Summary & Pay CTA */}
-            <div className="p-3.5 border-t border-white/[0.07] bg-[#0a0f17] rounded-b-xl space-y-3">
-              <div className="space-y-1.5 text-xs">
-                <div className="flex justify-between text-slate-400">
-                  <span>Subtotal Item</span>
-                  <span className="font-mono text-slate-200">{formatIDR(subtotal)}</span>
-                </div>
-                <div className="flex justify-between text-slate-500">
-                  <span>Pajak & Biaya Layanan</span>
-                  <span className="font-mono text-slate-400">Rp 0 (Termasuk)</span>
-                </div>
-                <div className="flex justify-between items-baseline pt-2 border-t border-white/[0.07]">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">Total Pembayaran</span>
-                  <span className="text-lg font-bold text-white font-mono tracking-tight">{formatIDR(subtotal)}</span>
-                </div>
-              </div>
-
-              <button
-                disabled={items.length === 0}
-                onClick={handleOpenCheckout}
-                className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-30 disabled:hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm rounded-lg shadow-lg shadow-emerald-950/60 flex items-center justify-between transition-all active:scale-[0.99] cursor-pointer disabled:cursor-not-allowed"
-              >
-                <span className="flex items-center gap-2">
-                  <CreditCard className="w-4 h-4" />
-                  <span>Bayar Sekarang</span>
-                </span>
-                <span className="font-mono text-xs sm:text-sm font-black bg-emerald-700/60 px-2 py-0.5 rounded border border-emerald-400/20">
-                  {formatIDR(subtotal)}
-                </span>
-              </button>
-            </div>
+        {/* Desktop Cart Panel */}
+        <aside aria-label="Keranjang belanja" className="hidden lg:block lg:col-span-4">
+          <div className="surface-card rounded-xl flex flex-col h-[calc(100vh-8.5rem)] sticky top-5 overflow-hidden">
+            {renderCartContent()}
           </div>
-        </div>
+        </aside>
       </div>
 
-      {/* Mobile Sticky Bottom Floating Cart Bar */}
-      {items.length > 0 && (
-        <div className="lg:hidden fixed bottom-3 left-3 right-3 z-30 animate-in slide-in-from-bottom-4 duration-200">
-          <div className="bg-[#0e1520]/95 backdrop-blur-md border border-white/15 rounded-xl p-2.5 sm:p-3 shadow-2xl flex items-center justify-between gap-3">
-            <button
-              onClick={() => setIsMobileCartOpen(true)}
-              className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 relative">
-                <ShoppingBag className="w-4 h-4" />
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 text-slate-950 font-bold text-[10px] rounded-full flex items-center justify-center shadow">
-                  {items.reduce((acc, i) => acc + i.quantity, 0)}
-                </span>
-              </div>
-              <div className="min-w-0">
-                <div className="text-[10px] text-slate-400 leading-tight">Total Belanja</div>
-                <div className="text-sm font-black text-emerald-400 font-mono truncate leading-snug">{formatIDR(subtotal)}</div>
-              </div>
-            </button>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => setIsMobileCartOpen(true)}
-                className="px-3 py-2 bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 text-xs font-semibold rounded-lg border border-white/10 transition-colors cursor-pointer"
-              >
-                Lihat Item
-              </button>
-              <button
-                onClick={handleOpenCheckout}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg shadow-md shadow-emerald-950/40 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                <span>Bayar</span>
-              </button>
-            </div>
-          </div>
+      {/* Mobile Fixed Cart Bar */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--surface-1)] border-t border-[var(--line)] px-4 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs text-[var(--text-muted)]">{totalCartItems} item di keranjang</p>
+          <p className="text-base font-bold font-mono text-[var(--text-primary)] truncate">{formatIDR(subtotal)}</p>
         </div>
-      )}
+        <button
+          type="button"
+          onClick={() => setIsMobileCartOpen(true)}
+          className="btn-primary px-5 text-sm shrink-0"
+        >
+          Lihat Keranjang
+        </button>
+      </div>
 
-      {/* Mobile Cart Drawer */}
+      {/* Mobile Cart Sheet */}
       {isMobileCartOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+          className="lg:hidden fixed inset-0 z-50 flex items-end bg-black/55"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keranjang belanja"
           onClick={() => setIsMobileCartOpen(false)}
         >
           <div
-            className="bg-[#0e1520] border-t border-white/10 rounded-t-2xl max-h-[85vh] flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-250"
+            className="w-full max-h-[85vh] bg-[var(--surface-1)] rounded-t-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Drawer Header */}
-            <div className="p-3.5 border-b border-white/[0.07] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                  <ShoppingBag className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">Keranjang Pesanan</h3>
-                  <p className="text-[10px] text-slate-400 font-mono">{items.reduce((acc, i) => acc + i.quantity, 0)} item</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {items.length > 0 && (
-                  <button
-                    onClick={clearCart}
-                    className="text-xs text-rose-400 hover:text-rose-300 px-2 py-1 rounded cursor-pointer"
-                  >
-                    Kosongkan
-                  </button>
-                )}
-                <button
-                  onClick={() => setIsMobileCartOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Drawer Items */}
-            <div className="p-3 space-y-2 overflow-y-auto flex-1 max-h-[50vh]">
-              {items.map((i) => (
-                <div
-                  key={i.product.id}
-                  className="bg-[#080d15] border border-white/[0.06] rounded-lg p-2.5 flex items-center justify-between gap-3"
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-semibold text-white truncate">{i.product.name}</div>
-                    <div className="text-[11px] text-emerald-400 font-mono mt-0.5">
-                      {formatIDR(i.product.selling_price * i.quantity)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-0.5 bg-black/40 rounded-md border border-white/10 p-0.5">
-                    <button
-                      onClick={() => updateQuantity(i.product.id, i.quantity - 1)}
-                      className="w-7 h-7 rounded flex items-center justify-center text-slate-300 hover:bg-white/10 active:scale-95 cursor-pointer"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="w-7 text-center text-xs font-bold text-white font-mono">
-                      {i.quantity}
-                    </span>
-                    <button
-                      onClick={() => updateQuantity(i.product.id, i.quantity + 1)}
-                      disabled={i.quantity >= i.product.stock}
-                      className="w-7 h-7 rounded flex items-center justify-center text-slate-300 hover:bg-white/10 disabled:opacity-30 active:scale-95 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Drawer Footer */}
-            <div className="p-3.5 border-t border-white/[0.07] bg-[#0a0f17] space-y-3">
-              <div className="flex justify-between items-baseline text-sm font-bold text-white">
-                <span className="text-slate-400 text-xs uppercase tracking-wider font-semibold">Total Tagihan</span>
-                <span className="text-lg text-emerald-400 font-mono">{formatIDR(subtotal)}</span>
-              </div>
+            <div className="flex items-center justify-end p-2 border-b border-[var(--line-subtle)]">
               <button
-                disabled={items.length === 0}
-                onClick={() => {
-                  setIsMobileCartOpen(false);
-                  handleOpenCheckout();
-                }}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-sm rounded-lg shadow-lg shadow-emerald-950/40 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                type="button"
+                onClick={() => setIsMobileCartOpen(false)}
+                aria-label="Tutup keranjang"
+                className="w-11 h-11 flex items-center justify-center text-[var(--text-secondary)]"
               >
-                <CreditCard className="w-4 h-4" />
-                <span>Lanjut ke Pembayaran ({formatIDR(subtotal)})</span>
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
+            {renderCartContent()}
           </div>
         </div>
       )}
 
-      {/* Checkout Modal Dialog */}
+      {/* Checkout Modal */}
       {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#0e1520] border border-white/10 rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-white/[0.07] flex items-center justify-between shrink-0 bg-black/20">
-              <div>
-                <h3 className="text-base font-bold text-white tracking-tight">Penyelesaian Transaksi</h3>
-                <p className="text-xs text-slate-400">Pilih metode pembayaran pelanggan dan konfirmasi tagihan</p>
-              </div>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="checkout-modal-title"
+          onClick={() => setIsCheckoutOpen(false)}
+        >
+          <div
+            className="surface-card rounded-xl w-full max-w-md overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
+              <h2 id="checkout-modal-title" className="text-base font-bold text-[var(--text-primary)]">
+                Pembayaran Kasir
+              </h2>
               <button
+                type="button"
                 onClick={() => setIsCheckoutOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Tutup dialog pembayaran"
+                className="w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto flex-1">
+            <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
+              <div className="p-4 surface-inset rounded-lg flex items-center justify-between">
+                <span className="text-sm font-medium text-[var(--text-secondary)]">Total Tagihan</span>
+                <span className="text-2xl font-bold font-mono text-[var(--accent-text)]">{formatIDR(subtotal)}</span>
+              </div>
+
               {checkoutError && (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-300 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{checkoutError}</span>
                 </div>
               )}
 
-              {/* Total Summary Display */}
-              <div className="bg-[#080d15] border border-white/10 rounded-xl p-4 text-center">
-                <div className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold font-mono">Total Tagihan Kasir</div>
-                <div className="text-2xl sm:text-3xl font-black text-white font-mono mt-1 tracking-tight">
-                  {formatIDR(subtotal)}
-                </div>
-              </div>
-
-              {/* Payment Method Selector */}
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">Metode Pembayaran</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleSelectPaymentMethod('cash');
-                      setCashTendered(subtotal);
-                    }}
-                    className={`p-3 rounded-lg border flex flex-col items-center gap-1.5 text-xs transition-all cursor-pointer ${
-                      paymentMethod === 'cash'
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-bold shadow-sm'
-                        : 'bg-white/[0.03] border-white/[0.07] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
-                    }`}
-                  >
-                    <Banknote className="w-5 h-5" />
-                    <span>Tunai</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectPaymentMethod('qris')}
-                    className={`p-3 rounded-lg border flex flex-col items-center gap-1.5 text-xs transition-all cursor-pointer ${
-                      paymentMethod === 'qris'
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-bold shadow-sm'
-                        : 'bg-white/[0.03] border-white/[0.07] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
-                    }`}
-                  >
-                    <QrCode className="w-5 h-5" />
-                    <span>QRIS</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectPaymentMethod('transfer')}
-                    className={`p-3 rounded-lg border flex flex-col items-center gap-1.5 text-xs transition-all cursor-pointer ${
-                      paymentMethod === 'transfer'
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-bold shadow-sm'
-                        : 'bg-white/[0.03] border-white/[0.07] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
-                    }`}
-                  >
-                    <Building2 className="w-5 h-5" />
-                    <span>Transfer</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectPaymentMethod('debit')}
-                    className={`p-3 rounded-lg border flex flex-col items-center gap-1.5 text-xs transition-all cursor-pointer ${
-                      paymentMethod === 'debit'
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-bold shadow-sm'
-                        : 'bg-white/[0.03] border-white/[0.07] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
-                    }`}
-                  >
-                    <CreditCard className="w-5 h-5" />
-                    <span>Kartu Debit</span>
-                  </button>
+                <p className="text-xs font-semibold text-[var(--text-primary)] mb-2">Metode Pembayaran</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'cash', label: 'Tunai', icon: Banknote },
+                    { id: 'qris', label: 'QRIS', icon: QrCode },
+                    { id: 'transfer', label: 'Transfer', icon: Building2 },
+                    { id: 'debit', label: 'Kartu Debit', icon: CreditCard },
+                  ].map((m) => {
+                    const Icon = m.icon;
+                    const active = paymentMethod === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSelectPaymentMethod(m.id as any)}
+                        className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-colors ${
+                          active
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]'
+                            : 'bg-[var(--surface-1)] border-[var(--line)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Cash Payment View */}
               {paymentMethod === 'cash' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Jumlah Uang Tunai Diterima (Rp)
+                    <label htmlFor="cash-tendered-input" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
+                      Uang Diterima (IDR)
                     </label>
-                    <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-mono font-bold text-sm">
-                        Rp
-                      </span>
-                      <input
-                        type="number"
-                        value={cashTendered || ''}
-                        onChange={(e) => setCashTendered(Number(e.target.value))}
-                        className="w-full pl-11 pr-4 py-2.5 bg-[#080d15] border border-white/15 rounded-lg text-lg font-mono font-bold text-white focus:outline-none focus:border-emerald-500/60"
-                        placeholder="0"
-                      />
-                    </div>
+                    <input
+                      id="cash-tendered-input"
+                      type="number"
+                      min={0}
+                      value={cashTendered || ''}
+                      onChange={(e) => setCashTendered(Number(e.target.value))}
+                      className="input-field w-full px-3 text-base font-mono font-bold"
+                    />
                   </div>
 
-                  {/* Fast Amount Presets */}
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setCashTendered(subtotal)}
-                      className={`px-2.5 py-1.5 border rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        cashTendered === subtotal
-                          ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 font-semibold'
-                          : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] text-slate-300'
-                      }`}
-                    >
-                      Uang Pas ({formatIDR(subtotal)})
-                    </button>
-                    {[50000, 100000, 200000, 500000].map((preset) => (
+                  <div className="flex flex-wrap gap-2">
+                    {quickCashOptions.map((amt) => (
                       <button
-                        key={preset}
+                        key={amt}
                         type="button"
-                        onClick={() => setCashTendered(preset)}
-                        className={`px-2.5 py-1.5 border rounded-lg text-xs font-medium font-mono transition-colors cursor-pointer ${
-                          cashTendered === preset
-                            ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 font-semibold'
-                            : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] text-slate-300'
-                        }`}
+                        onClick={() => setCashTendered(amt)}
+                        className="min-h-[38px] px-3 rounded-md border border-[var(--line)] bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-xs font-mono font-semibold text-[var(--text-primary)]"
                       >
-                        {formatIDR(preset)}
+                        {amt === subtotal ? 'Uang Pas' : formatIDR(amt)}
                       </button>
                     ))}
                   </div>
 
-                  {/* Change Due Calculation */}
-                  <div className="bg-[#080d15] border border-white/[0.08] rounded-lg p-3 flex justify-between items-center text-sm">
-                    <span className="text-slate-400 font-medium text-xs">Kembalian:</span>
-                    <span
-                      className={`font-mono font-bold text-base ${
-                        cashTendered >= subtotal ? 'text-emerald-400' : 'text-rose-400'
-                      }`}
-                    >
-                      {cashTendered >= subtotal
-                        ? formatIDR(cashTendered - subtotal)
-                        : `Kurang ${formatIDR(subtotal - cashTendered)}`}
+                  <div className="p-3 rounded-lg surface-inset flex items-center justify-between text-sm">
+                    <span className="text-[var(--text-secondary)]">Kembalian</span>
+                    <span className="font-mono font-bold text-[var(--text-primary)]">
+                      {formatIDR(Math.max(0, cashTendered - subtotal))}
                     </span>
                   </div>
                 </div>
               )}
 
-              {/* QRIS Workflow */}
               {paymentMethod === 'qris' && (
-                <div className="space-y-3">
-                  {qrisStatus === 'pending' && qrisPayUrl && (
-                    <div className="flex flex-col items-center gap-3">
-                      {/* High Contrast QR Code Card */}
-                      <div className="bg-white p-4 rounded-xl shadow-lg border-2 border-emerald-500/40">
-                        <QRCodeSVG
-                          value={qrisPayUrl}
-                          size={190}
-                          level="M"
-                          fgColor="#090d14"
-                        />
-                      </div>
-
-                      {/* Realtime Status Feedback */}
-                      <div className="text-center space-y-1">
-                        <div className="flex items-center justify-center gap-1.5 text-xs text-slate-300">
-                          <Wifi className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                          <span>Menunggu konfirmasi pembayaran pelanggan...</span>
-                        </div>
-                        <p className="text-[11px] text-slate-400">
-                          Pelanggan dapat melakukan scan QR di atas dengan aplikasi BCA Mobile, GoPay, OVO, ShopeePay, atau m-Banking lainnya.
-                        </p>
-                      </div>
-
-                      {/* Direct URL / Wi-Fi indicator */}
-                      <div className="w-full bg-[#080d15] border border-white/[0.08] rounded-lg p-2.5 text-center space-y-1">
-                        <p className="text-[10px] text-slate-400 font-mono break-all">{qrisPayUrl}</p>
-                        <p className="text-[10px] text-amber-400/90 font-medium">
-                          * Pastikan perangkat pelanggan terhubung ke jaringan internet yang sama
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => { setQrisStatus('idle'); startQrisSession(subtotal); }}
-                        className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" /> <span>Generate Ulang QR</span>
-                      </button>
+                <div className="p-4 surface-inset rounded-lg flex flex-col items-center text-center space-y-3">
+                  {qrisStatus === 'paid' ? (
+                    <div className="py-4 space-y-2">
+                      <CheckCircle2 className="w-10 h-10 text-[var(--accent-text)] mx-auto" aria-hidden="true" />
+                      <p className="text-sm font-bold text-[var(--text-primary)]">Pembayaran QRIS Diterima</p>
+                      <p className="text-xs text-[var(--text-secondary)]">Tekan Selesaikan Transaksi untuk mencetak struk.</p>
                     </div>
-                  )}
-
-                  {qrisStatus === 'paid' && (
-                    <div className="flex flex-col items-center gap-3 py-4">
-                      <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
-                        <CheckCircle2 className="w-7 h-7 text-emerald-400" />
+                  ) : qrisPayUrl ? (
+                    <>
+                      <div className="p-3 bg-white rounded-lg border border-[var(--line)]">
+                        <QRCodeSVG value={qrisPayUrl} size={160} />
                       </div>
-                      <div className="text-center">
-                        <div className="text-sm font-bold text-emerald-400">Pembayaran QRIS Berhasil Diverifikasi!</div>
-                        <div className="text-xs text-slate-400 mt-0.5">Sistem telah menerima konfirmasi pembayaran secara otomatis</div>
-                      </div>
-                      <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-5 py-2 text-emerald-300 font-mono font-bold text-base">
-                        {formatIDR(subtotal)}
-                      </div>
-                    </div>
-                  )}
-
-                  {qrisStatus === 'idle' && (
-                    <div className="flex items-center justify-center gap-2 py-8 text-slate-400 text-xs">
-                      <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
-                      <span>Menyiapkan sesi pembayaran QRIS...</span>
-                    </div>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Menunggu pembayaran pelanggan sebesar <strong className="font-mono">{formatIDR(subtotal)}</strong>
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-[var(--text-muted)]">Menyiapkan kode QRIS...</p>
                   )}
                 </div>
               )}
-            </div>
 
-            {/* Modal Actions */}
-            <div className="p-4 border-t border-white/[0.07] bg-black/20 flex items-center justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setIsCheckoutOpen(false)}
-                className="px-4 py-2.5 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5 text-xs font-semibold cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={
-                  checkoutLoading ||
-                  (paymentMethod === 'cash' && cashTendered < subtotal) ||
-                  (paymentMethod === 'qris' && qrisStatus !== 'paid')
-                }
+                disabled={checkoutLoading || (paymentMethod === 'cash' && cashTendered < subtotal)}
                 onClick={executeCheckout}
-                className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-bold shadow-lg shadow-emerald-950/40 flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+                className="btn-primary w-full text-sm"
               >
-                {checkoutLoading ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Menyimpan Transaksi...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Selesaikan & Cetak Struk</span>
-                  </>
-                )}
+                {checkoutLoading ? 'Memproses Transaksi...' : 'Selesaikan Transaksi'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Printable Receipt Modal */}
+      {/* Receipt Modal */}
       {completedSale && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#0e1520] border border-white/10 rounded-2xl w-full max-w-sm max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="p-3.5 border-b border-white/[0.07] flex items-center justify-between shrink-0 bg-black/20">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span className="font-bold text-white text-sm">Transaksi Berhasil</span>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-modal-title"
+          onClick={() => setCompletedSale(null)}
+        >
+          <div
+            className="surface-card rounded-xl w-full max-w-sm overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[var(--accent-text)]">
+                <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+                <h2 id="receipt-modal-title" className="text-sm font-bold text-[var(--text-primary)]">
+                  Transaksi Berhasil
+                </h2>
               </div>
               <button
+                type="button"
                 onClick={() => setCompletedSale(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-md cursor-pointer"
+                aria-label="Tutup struk"
+                className="w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Thermal Receipt Preview */}
-            <div className="p-4 sm:p-5 bg-[#080d15] flex justify-center overflow-y-auto flex-1">
-              <div
-                id="printable-receipt"
-                className="bg-white text-slate-950 font-mono text-[11px] p-5 w-72 rounded-lg shadow-md border border-slate-200"
-              >
-                <div className="text-center pb-3 border-b border-dashed border-slate-400">
-                  <div className="font-bold text-sm tracking-wide">{user?.business_name || 'SENTOSA RETAIL GROUP'}</div>
-                  <div className="text-[10px] text-slate-700">{completedSale.branch_name}</div>
-                  <div className="text-[10px] text-slate-600 mt-0.5">Struk Resmi Pembelian</div>
-                </div>
+            <div id="printable-receipt" className="p-5 bg-white text-zinc-900 font-mono text-xs space-y-3 max-h-[65vh] overflow-y-auto">
+              <div className="text-center border-b border-dashed border-zinc-300 pb-3">
+                <p className="font-bold text-sm">{user?.business_name || 'Sentosa POS'}</p>
+                <p>{completedSale.branch_name}</p>
+                <p className="text-[11px] text-zinc-600 mt-1">{completedSale.receipt_number}</p>
+                <p className="text-[11px] text-zinc-600">
+                  {new Date(completedSale.created_at).toLocaleString('id-ID')}
+                </p>
+              </div>
 
-                <div className="py-2 border-b border-dashed border-slate-400 space-y-1 text-[10px]">
-                  <div className="flex justify-between">
-                    <span>No. Struk:</span>
-                    <span className="font-bold">{completedSale.receipt_number}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Waktu:</span>
-                    <span>{new Date(completedSale.created_at).toLocaleString('id-ID')}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Kasir:</span>
-                    <span>{completedSale.cashier_name}</span>
-                  </div>
-                </div>
-
-                {/* Items */}
-                <div className="py-2 border-b border-dashed border-slate-400 space-y-1.5">
-                  {completedSale.lines.map((line, idx) => (
-                    <div key={idx}>
-                      <div className="font-semibold text-slate-900">{line.product_name}</div>
-                      <div className="flex justify-between text-slate-700">
-                        <span>
-                          {line.quantity} x {formatIDR(line.unit_price)}
-                        </span>
-                        <span>{formatIDR(line.subtotal)}</span>
-                      </div>
+              <div className="space-y-1.5 border-b border-dashed border-zinc-300 pb-3">
+                {completedSale.lines.map((line, idx) => (
+                  <div key={idx} className="flex justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">{line.product_name}</p>
+                      <p className="text-[11px] text-zinc-600">
+                        {line.quantity} x {formatIDR(line.unit_price)}
+                      </p>
                     </div>
-                  ))}
-                </div>
+                    <span className="font-semibold shrink-0">{formatIDR(line.subtotal)}</span>
+                  </div>
+                ))}
+              </div>
 
-                {/* Totals */}
-                <div className="py-2 border-b border-dashed border-slate-400 space-y-1 text-slate-800">
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span>{formatIDR(completedSale.subtotal)}</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-xs pt-1 border-t border-slate-300">
-                    <span>TOTAL</span>
-                    <span>{formatIDR(completedSale.total_amount)}</span>
-                  </div>
-                  <div className="flex justify-between text-[10px] pt-1">
-                    <span>Bayar ({completedSale.payment_method.toUpperCase()})</span>
-                    <span>{formatIDR(completedSale.amount_paid)}</span>
-                  </div>
-                  <div className="flex justify-between text-[10px]">
-                    <span>Kembalian</span>
-                    <span>{formatIDR(completedSale.change_due)}</span>
-                  </div>
+              <div className="space-y-1">
+                <div className="flex justify-between font-bold text-sm">
+                  <span>TOTAL</span>
+                  <span>{formatIDR(completedSale.total_amount)}</span>
                 </div>
-
-                <div className="text-center pt-3 text-[10px] text-slate-600 leading-relaxed">
-                  Terima kasih atas kunjungan Anda!<br />
-                  Barang yang sudah dibeli tidak dapat ditukar atau dikembalikan.
+                <div className="flex justify-between text-zinc-700">
+                  <span>Bayar ({completedSale.payment_method.toUpperCase()})</span>
+                  <span>{formatIDR(completedSale.amount_paid)}</span>
+                </div>
+                <div className="flex justify-between text-zinc-700">
+                  <span>Kembalian</span>
+                  <span>{formatIDR(completedSale.change_due)}</span>
                 </div>
               </div>
+
+              <p className="text-center text-[11px] text-zinc-600 pt-2 border-t border-dashed border-zinc-300">
+                Kasir: {completedSale.cashier_name}
+              </p>
             </div>
 
-            <div className="p-3.5 border-t border-white/[0.07] bg-[#0e1520] flex gap-2">
+            <div className="p-4 border-t border-[var(--line)] flex gap-2">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex-1 py-2.5 bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 rounded-lg text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="btn-secondary flex-1 text-xs flex items-center justify-center gap-1.5"
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-4 h-4" aria-hidden="true" />
                 <span>Cetak Struk</span>
               </button>
               <button
                 type="button"
                 onClick={() => setCompletedSale(null)}
-                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-bold text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="btn-primary flex-1 text-xs"
               >
-                <span>Transaksi Baru</span>
+                Transaksi Baru
               </button>
             </div>
           </div>

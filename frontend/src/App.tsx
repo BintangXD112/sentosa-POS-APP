@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Store, RefreshCw } from 'lucide-react';
 import { useAuthStore, isTokenExpired } from './store/authStore';
+import { useThemeStore } from './store/themeStore';
 import { apiRequest } from './api/client';
 import { Sidebar, MobileTopBar } from './components/Sidebar';
 import { LoginView } from './views/LoginView';
@@ -22,6 +23,7 @@ function getInitialPage(): 'reset-password' | 'app' {
 }
 
 export function App() {
+  useThemeStore();
   const {
     token,
     user,
@@ -37,13 +39,26 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [page] = useState(getInitialPage);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
 
-  // Close mobile sidebar when tab changes
   useEffect(() => {
     setMobileSidebarOpen(false);
   }, [activeTab]);
 
-  // --- 1. Verify saved session on startup / browser open (Auto-Login verification) ---
+  // Close mobile drawer on Escape and return focus to trigger
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileSidebarOpen(false);
+        mobileMenuTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileSidebarOpen]);
+
+  // Verify saved session on startup
   useEffect(() => {
     const verifySavedSession = async () => {
       const currentToken = useAuthStore.getState().token;
@@ -52,7 +67,6 @@ export function App() {
         return;
       }
 
-      // Check client-side token expiration first
       if (isTokenExpired(currentToken)) {
         logout('Sesi login Anda telah berakhir. Silakan masuk kembali.');
         setIsVerifyingSession(false);
@@ -69,7 +83,6 @@ export function App() {
         if (err?.status === 401 || err?.status === 403) {
           logout('Sesi Anda telah berakhir atau akun dinonaktifkan. Silakan login kembali.');
         } else {
-          // Network issue or backend cold start: keep cached authenticated state
           console.warn('Gagal memverifikasi sesi dengan server, menggunakan cache lokal:', err);
         }
       } finally {
@@ -80,7 +93,7 @@ export function App() {
     verifySavedSession();
   }, [setIsVerifyingSession, updateUser, updateLastActive, logout]);
 
-  // --- 2. Inactivity tracking & periodic token expiration watcher ---
+  // Inactivity tracking & periodic token expiration watcher
   useEffect(() => {
     if (!token) return;
 
@@ -88,7 +101,6 @@ export function App() {
     const handleUserActivity = () => {
       const now = Date.now();
       if (now - lastThrottle > 15000) {
-        // throttle updates to storage every 15s
         lastThrottle = now;
         updateLastActive();
       }
@@ -99,18 +111,15 @@ export function App() {
     window.addEventListener('click', handleUserActivity);
     window.addEventListener('touchstart', handleUserActivity);
 
-    // Check expiration and inactivity every 30 seconds
     const interval = setInterval(() => {
       const state = useAuthStore.getState();
       if (!state.token) return;
 
-      // Check if JWT token has expired
       if (isTokenExpired(state.token)) {
         logout('Sesi login Anda telah berakhir demi keamanan. Silakan login kembali.');
         return;
       }
 
-      // 12-hour inactivity auto-logout protection
       const MAX_INACTIVITY_MS = 12 * 60 * 60 * 1000;
       if (state.lastActiveAt && Date.now() - state.lastActiveAt > MAX_INACTIVITY_MS) {
         logout('Sesi Anda telah kedaluwarsa karena tidak ada aktivitas selama 12 jam.');
@@ -126,35 +135,27 @@ export function App() {
     };
   }, [token, logout, updateLastActive]);
 
-  // --- Standalone reset password page ---
   if (page === 'reset-password') {
     return <ResetPasswordView />;
   }
 
-  // --- Verifying session splash (shown smoothly when opening browser) ---
   if (isVerifyingSession) {
     return (
-      <div className="min-h-screen bg-[#090d16] flex flex-col justify-center items-center p-4 relative overflow-hidden">
-        <div className="absolute inset-0 bg-dot-pattern opacity-60 pointer-events-none" />
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-emerald-500/10 via-teal-500/5 to-transparent blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-200">
-          <div className="relative mb-5">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-xl shadow-emerald-500/25 animate-pulse">
-              <Store className="w-8 h-8 text-slate-950" />
-            </div>
-            <div className="absolute -inset-1 rounded-2xl border border-emerald-500/30 animate-ping pointer-events-none opacity-40" />
+      <main className="min-h-screen bg-[var(--app-bg)] flex flex-col justify-center items-center p-4">
+        <div className="surface-card rounded-xl p-6 flex flex-col items-center text-center max-w-xs w-full">
+          <div className="w-12 h-12 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center mb-4">
+            <Store className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h1 className="text-xl font-black text-white tracking-tight mb-1.5">Sentosa POS</h1>
-          <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            <span>Memulihkan sesi kasir...</span>
+          <h1 className="text-base font-bold text-[var(--text-primary)] mb-1">Sentosa POS</h1>
+          <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--accent-text)]" aria-hidden="true" />
+            <span>Memeriksa sesi kasir...</span>
           </div>
         </div>
-      </div>
+      </main>
     );
   }
 
-  // --- Not authenticated ---
   if (!token || !user) {
     if (authPage === 'forgot-password') {
       return <ForgotPasswordView onBack={() => setAuthPage('login')} />;
@@ -162,10 +163,13 @@ export function App() {
     return <LoginView onForgotPassword={() => setAuthPage('forgot-password')} />;
   }
 
-  // --- Authenticated App Shell ---
+  const closeMobileSidebar = () => {
+    setMobileSidebarOpen(false);
+    mobileMenuTriggerRef.current?.focus();
+  };
+
   return (
     <div className="min-h-screen bg-[var(--app-bg)] text-[var(--text-primary)] font-sans">
-      {/* Desktop Sidebar */}
       <div className="hidden lg:block">
         <Sidebar
           activeTab={activeTab}
@@ -175,17 +179,16 @@ export function App() {
         />
       </div>
 
-      {/* Mobile Sidebar Overlay with transition */}
       {mobileSidebarOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex animate-in fade-in duration-200"
-          onClick={() => setMobileSidebarOpen(false)}
+          className="lg:hidden fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi"
+          onClick={closeMobileSidebar}
         >
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm" />
-          <div
-            className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="fixed inset-0 bg-black/55" aria-hidden="true" />
+          <div className="relative z-10 w-64 max-w-[85vw] h-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <Sidebar
               activeTab={activeTab}
               setActiveTab={(tab) => {
@@ -194,27 +197,23 @@ export function App() {
               }}
               collapsed={false}
               setCollapsed={() => {}}
-              onCloseMobile={() => setMobileSidebarOpen(false)}
+              onCloseMobile={closeMobileSidebar}
               isMobile
             />
           </div>
         </div>
       )}
 
-      {/* Mobile top bar */}
       <MobileTopBar
         onMenuClick={() => setMobileSidebarOpen(true)}
         activeTab={activeTab}
+        menuButtonRef={mobileMenuTriggerRef}
       />
 
-      {/* Main content area */}
       <main
-        className={`
-          transition-all duration-300 ease-in-out
-          ${sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-60'}
-          pt-14 lg:pt-0
-          min-h-screen
-        `}
+        className={`transition-all duration-200 ${
+          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
+        } pt-14 lg:pt-0 min-h-screen`}
       >
         {activeTab === 'dashboard' && <DashboardView onNavigate={setActiveTab} />}
         {activeTab === 'pos' && <PosView />}

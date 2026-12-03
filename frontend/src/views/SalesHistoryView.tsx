@@ -1,14 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Eye, 
-  Printer, 
-  X, 
-  Ban, 
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Eye,
+  Printer,
+  X,
+  Ban,
   AlertTriangle,
   FileDown,
   Search,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuthStore } from '../store/authStore';
@@ -22,38 +24,52 @@ export const SalesHistoryView: React.FC = () => {
   const [page, setPage] = useState(1);
   const pageSize = 12;
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [selectedSale, setSelectedSale] = useState<SaleDetail | null>(null);
 
-  // Void confirmation dialog state
   const [voidTarget, setVoidTarget] = useState<SaleSummary | null>(null);
   const [voidLoading, setVoidLoading] = useState(false);
   const [voidError, setVoidError] = useState<string | null>(null);
 
   const canVoid = user?.role === 'owner' || user?.role === 'branch_manager';
 
-  const loadSales = async () => {
+  const loadSales = useCallback(async () => {
     if (!currentBranch) return;
     setLoading(true);
+    setError(null);
     try {
       const res = await apiRequest<{ sales: SaleSummary[] }>('/sales?limit=100');
       setSales(res.sales || []);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setError(e?.message || 'Gagal memuat riwayat transaksi.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentBranch]);
 
   useEffect(() => {
     loadSales();
-  }, [currentBranch]);
+  }, [loadSales]);
+
+  useEffect(() => {
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedSale(null);
+        setVoidTarget(null);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, []);
 
   const filteredSales = sales.filter((sale) => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return true;
-    return [sale.receipt_number, sale.cashier_name, sale.payment_method, sale.status]
-      .some((value) => value?.toLowerCase().includes(query));
+    return [sale.receipt_number, sale.cashier_name, sale.payment_method, sale.status].some((value) =>
+      value?.toLowerCase().includes(query)
+    );
   });
+
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / pageSize));
   const paginatedSales = filteredSales.slice((page - 1) * pageSize, page * pageSize);
 
@@ -74,306 +90,302 @@ export const SalesHistoryView: React.FC = () => {
     if (!voidTarget) return;
     setVoidLoading(true);
     setVoidError(null);
-
     try {
-      await apiRequest(`/sales/${voidTarget.id}/void`, {
-        method: 'POST',
-      });
-
+      await apiRequest(`/sales/${voidTarget.id}/void`, { method: 'POST' });
       setVoidTarget(null);
       loadSales();
-      if (selectedSale?.id === voidTarget.id) {
-        setSelectedSale(null);
-      }
+      if (selectedSale?.id === voidTarget.id) setSelectedSale(null);
     } catch (err: any) {
-      setVoidError(err.message || 'Gagal membatalkan transaksi');
+      setVoidError(err?.message || 'Gagal membatalkan transaksi.');
     } finally {
       setVoidLoading(false);
     }
   };
 
-  const formatIDR = (val: number) => {
-    return new Intl.NumberFormat('id-ID', {
+  const formatIDR = (val: number) =>
+    new Intl.NumberFormat('id-ID', {
       style: 'currency',
       currency: 'IDR',
       maximumFractionDigits: 0,
-    }).format(val);
-  };
+    }).format(val || 0);
 
   return (
-    <div className="max-w-[1500px] mx-auto px-4 sm:px-6 py-5 space-y-5">
-      {/* View Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.07] pb-4">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400">Kasir & Penjualan</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            {currentBranch && (
-              <span className="text-xs text-slate-400">
-                • Cabang <strong className="text-white font-medium">{currentBranch.name}</strong>
-              </span>
-            )}
-          </div>
-          <h1 className="text-xl font-bold text-white tracking-tight">Riwayat Transaksi Penjualan</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Daftar lengkap transaksi, inspeksi struk, cetak ulang, atau pembatalan transaksi (void)
+          <p className="text-xs font-mono text-[var(--accent-text)] font-semibold mb-1">
+            {currentBranch?.name || 'Cabang Aktif'}
+          </p>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Riwayat Transaksi</h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-0.5">
+            Inspeksi struk, cetak ulang, atau pembatalan transaksi (void).
           </p>
         </div>
 
         <button
+          type="button"
+          disabled={filteredSales.length === 0}
           onClick={() =>
             exportTransactionsListPdf({
-              sales,
+              sales: filteredSales,
               branchName: currentBranch?.name,
-              businessName: user?.business_name || 'Sentosa Retail Group',
-              userName: user?.full_name || 'Petugas Kasir',
+              businessName: user?.business_name,
+              userName: user?.full_name,
             })
           }
-          disabled={sales.length === 0 || loading}
-          className="flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#0e1520] hover:bg-white/[0.06] text-slate-200 border border-white/10 transition-colors cursor-pointer disabled:opacity-40 self-start sm:self-auto"
-          title="Ekspor rekap transaksi ke PDF"
+          className="btn-secondary px-4 text-xs inline-flex items-center gap-2 self-start sm:self-auto"
         >
-          <FileDown className="w-4 h-4" />
-          <span>Export Rekap PDF</span>
+          <FileDown className="w-4 h-4" aria-hidden="true" />
+          <span>Ekspor PDF</span>
         </button>
+      </header>
+
+      {/* Search */}
+      <div className="surface-card rounded-xl p-3">
+        <label htmlFor="sales-search" className="sr-only">
+          Cari nomor struk, nama kasir, atau metode bayar
+        </label>
+        <div className="relative">
+          <Search
+            className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            id="sales-search"
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Cari nomor struk, kasir, metode pembayaran..."
+            className="input-field w-full pl-10 pr-4 text-sm"
+          />
+        </div>
       </div>
 
-      {/* Main Register Table Panel */}
-      <div className="bg-[#0e1520] border border-white/[0.07] rounded-xl overflow-hidden shadow-sm">
-        {/* Table Toolbar */}
-        <div className="p-3.5 border-b border-white/[0.07] flex flex-col sm:flex-row items-center justify-between gap-3 bg-black/10">
-          <div className="relative w-full sm:max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              value={searchQuery}
-              onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
-              placeholder="Cari nomor struk, nama kasir, metode pembayaran..."
-              className="w-full pl-10 pr-4 py-2 rounded-lg bg-[#080d15] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/60 font-sans"
-              aria-label="Cari transaksi"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 text-sm">
+            <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
-          <span className="text-xs text-slate-400 font-mono self-end sm:self-auto">
-            Total: <span className="font-semibold text-slate-200">{filteredSales.length} Transaksi</span>
-          </span>
+          <button type="button" onClick={loadSales} className="btn-secondary px-3 text-xs flex items-center gap-1.5">
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Coba Lagi</span>
+          </button>
         </div>
+      )}
 
-        {/* Desktop Table View */}
+      {/* Table */}
+      <div className="surface-card rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#080d15]/80 text-slate-400 font-semibold border-b border-white/[0.07]">
-              <tr>
-                <th className="px-4 py-3">No. Struk</th>
-                <th className="px-4 py-3">Waktu Transaksi</th>
-                <th className="px-4 py-3">Kasir</th>
-                <th className="px-4 py-3 text-center">Metode Bayar</th>
-                <th className="px-4 py-3 text-right">Total Transaksi</th>
-                <th className="px-4 py-3 text-center">Status</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <th className="py-3 px-4">No. Struk</th>
+                <th className="py-3 px-4">Waktu</th>
+                <th className="py-3 px-4">Kasir</th>
+                <th className="py-3 px-4">Metode</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Total</th>
+                <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.04] font-mono">
+            <tbody className="divide-y divide-[var(--line-subtle)] text-sm">
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-500 font-mono">
-                    Memuat daftar transaksi...
-                  </td>
-                </tr>
-              ) : filteredSales.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-500 font-sans">
-                    Tidak ada transaksi yang sesuai kriteria pencarian.
-                  </td>
-                </tr>
-              ) : (
-                paginatedSales.map((s) => (
-                  <tr key={s.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-4 py-3 font-semibold text-white">
-                      {s.receipt_number}
-                    </td>
-                    <td className="px-4 py-3 text-slate-400 text-[11px] font-sans">
-                      {new Date(s.created_at).toLocaleString('id-ID')}
-                    </td>
-                    <td className="px-4 py-3 font-sans text-slate-200">
-                      {s.cashier_name}
-                    </td>
-                    <td className="px-4 py-3 text-center font-sans">
-                      <span className="inline-block uppercase px-2 py-0.5 rounded bg-white/[0.04] text-[10px] font-mono font-medium text-slate-300 border border-white/10">
-                        {s.payment_method}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right font-bold text-emerald-400 text-sm">
-                      {formatIDR(s.total_amount)}
-                    </td>
-                    <td className="px-4 py-3 text-center font-sans">
-                      {s.status === 'completed' ? (
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                          Selesai
-                        </span>
-                      ) : (
-                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-rose-500/10 text-rose-300 border border-rose-500/20">
-                          Void
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right font-sans">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => viewSaleDetail(s.id)}
-                          className="px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white border border-white/10 transition-colors inline-flex items-center gap-1 text-[11px] cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Struk</span>
-                        </button>
-                        {canVoid && s.status === 'completed' && (
-                          <button
-                            onClick={() => setVoidTarget(s)}
-                            className="p-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-colors cursor-pointer"
-                            title="Batalkan Transaksi (Void)"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
+                [...Array(5)].map((_, i) => (
+                  <tr key={i}>
+                    <td colSpan={7} className="p-4">
+                      <div className="h-5 bg-[var(--surface-2)] rounded animate-pulse" />
                     </td>
                   </tr>
                 ))
+              ) : paginatedSales.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-[var(--text-muted)]">
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada riwayat transaksi</p>
+                    <p className="text-xs mt-1">
+                      {searchQuery
+                        ? 'Tidak ada transaksi yang cocok dengan pencarian Anda.'
+                        : 'Transaksi yang diselesaikan di kasir akan muncul di sini.'}
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                paginatedSales.map((s) => {
+                  const isVoid = s.status === 'voided';
+                  return (
+                    <tr key={s.id} className="hover:bg-[var(--surface-2)] transition-colors">
+                      <td className="py-3 px-4 font-mono font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                        {s.receipt_number}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                        {new Date(s.created_at).toLocaleString('id-ID', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td className="py-3 px-4 text-[var(--text-primary)]">{s.cashier_name || '-'}</td>
+                      <td className="py-3 px-4 font-mono text-xs uppercase text-[var(--text-secondary)]">
+                        {s.payment_method}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-xs font-semibold border ${
+                            isVoid
+                              ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
+                              : 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]'
+                          }`}
+                        >
+                          {isVoid ? 'Void' : 'Selesai'}
+                        </span>
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right font-mono font-bold whitespace-nowrap ${
+                          isVoid ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {formatIDR(s.total_amount)}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => viewSaleDetail(s.id)}
+                            aria-label={`Lihat detail struk ${s.receipt_number}`}
+                            className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-3)]"
+                          >
+                            <Eye className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                          {canVoid && !isVoid && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoidTarget(s);
+                                setVoidError(null);
+                              }}
+                              aria-label={`Batalkan transaksi ${s.receipt_number}`}
+                              className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
+                            >
+                              <Ban className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Pagination Footer */}
-        <div className="p-3 border-t border-white/[0.07] flex items-center justify-between text-xs text-slate-400 bg-black/10">
-          <span className="font-mono">Menampilkan {paginatedSales.length} dari {filteredSales.length} transaksi</span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              disabled={page === 1 || loading}
-              className="p-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
-              aria-label="Halaman sebelumnya"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="font-mono text-slate-300 font-semibold">{page} / {totalPages}</span>
-            <button
-              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-              disabled={page === totalPages || loading}
-              className="p-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
-              aria-label="Halaman berikutnya"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t border-[var(--line)] flex items-center justify-between text-xs">
+            <span className="text-[var(--text-muted)]">
+              Halaman {page} dari {totalPages}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                aria-label="Halaman sebelumnya"
+                className="btn-secondary w-10 h-10 min-h-[40px] flex items-center justify-center"
+              >
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                aria-label="Halaman berikutnya"
+                className="btn-secondary w-10 h-10 min-h-[40px] flex items-center justify-center"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Sale Detail & Printable Thermal Receipt Modal */}
+      {/* Sale Detail Modal */}
       {selectedSale && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#0e1520] border border-white/10 rounded-2xl w-full max-w-sm max-h-[92vh] flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="p-3.5 border-b border-white/[0.07] flex items-center justify-between shrink-0 bg-black/20">
-              <span className="font-bold text-white text-sm">Struk Transaksi Penjualan</span>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sale-detail-title"
+          onClick={() => setSelectedSale(null)}
+        >
+          <div
+            className="surface-card rounded-xl w-full max-w-sm overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
+              <h2 id="sale-detail-title" className="text-sm font-bold text-[var(--text-primary)]">
+                Detail Struk
+              </h2>
               <button
+                type="button"
                 onClick={() => setSelectedSale(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Tutup detail struk"
+                className="w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-4 sm:p-5 bg-[#080d15] flex justify-center overflow-y-auto flex-1">
-              <div
-                id="printable-receipt"
-                className="bg-white text-slate-950 font-mono text-[11px] p-5 w-72 rounded-lg shadow-md border border-slate-300"
-              >
-                <div className="text-center pb-3 border-b border-dashed border-slate-400">
-                  <div className="font-bold text-sm tracking-wide">{user?.business_name || 'SENTOSA RETAIL GROUP'}</div>
-                  <div className="text-[10px] text-slate-700">{selectedSale.branch_name}</div>
-                  <div className="text-[10px] text-slate-600 mt-1">
-                    {selectedSale.status === 'voided' ? '*** STRUK DIBATALKAN (VOID) ***' : 'Struk Resmi Penjualan'}
-                  </div>
-                </div>
-
-                <div className="py-2 border-b border-dashed border-slate-400 space-y-1 text-[10px]">
-                  <div className="flex justify-between">
-                    <span>No. Struk:</span>
-                    <span className="font-bold">{selectedSale.receipt_number}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Tanggal:</span>
-                    <span>{new Date(selectedSale.created_at).toLocaleString('id-ID')}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Kasir:</span>
-                    <span>{selectedSale.cashier_name}</span>
-                  </div>
-                </div>
-
-                {/* Items */}
-                <div className="py-2 border-b border-dashed border-slate-400 space-y-2">
-                  {selectedSale.lines.map((line, idx) => (
-                    <div key={idx}>
-                      <div className="font-semibold text-slate-900">{line.product_name}</div>
-                      <div className="flex justify-between text-slate-700">
-                        <span>
-                          {line.quantity} x {formatIDR(line.unit_price)}
-                        </span>
-                        <span>{formatIDR(line.subtotal)}</span>
-                      </div>
+            <div id="printable-receipt" className="p-5 bg-white text-zinc-900 font-mono text-xs space-y-3 max-h-[65vh] overflow-y-auto">
+              <div className="text-center border-b border-dashed border-zinc-300 pb-3">
+                <p className="font-bold text-sm">{user?.business_name || 'Sentosa POS'}</p>
+                <p>{selectedSale.branch_name}</p>
+                <p className="text-[11px] text-zinc-600 mt-1">{selectedSale.receipt_number}</p>
+              </div>
+              <div className="space-y-1.5 border-b border-dashed border-zinc-300 pb-3">
+                {selectedSale.lines.map((line, i) => (
+                  <div key={i} className="flex justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">{line.product_name}</p>
+                      <p className="text-[11px] text-zinc-600">
+                        {line.quantity} x {formatIDR(line.unit_price)}
+                      </p>
                     </div>
-                  ))}
+                    <span className="font-semibold shrink-0">{formatIDR(line.subtotal)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between font-bold text-sm">
+                  <span>TOTAL</span>
+                  <span>{formatIDR(selectedSale.total_amount)}</span>
                 </div>
-
-                {/* Totals */}
-                <div className="py-2 border-b border-dashed border-slate-400 space-y-1 text-slate-800">
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span>{formatIDR(selectedSale.subtotal)}</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-xs pt-1 border-t border-slate-300">
-                    <span>TOTAL</span>
-                    <span>{formatIDR(selectedSale.total_amount)}</span>
-                  </div>
-                  <div className="flex justify-between text-[10px] pt-1">
-                    <span>Bayar ({selectedSale.payment_method.toUpperCase()})</span>
-                    <span>{formatIDR(selectedSale.amount_paid)}</span>
-                  </div>
-                  <div className="flex justify-between text-[10px]">
-                    <span>Kembalian</span>
-                    <span>{formatIDR(selectedSale.change_due)}</span>
-                  </div>
+                <div className="flex justify-between text-zinc-700">
+                  <span>Bayar ({selectedSale.payment_method.toUpperCase()})</span>
+                  <span>{formatIDR(selectedSale.amount_paid)}</span>
                 </div>
-
-                <div className="text-center pt-3 text-[10px] text-slate-600">
-                  Terima kasih atas kunjungan Anda!<br />
-                  Barang yang sudah dibeli tidak dapat ditukar.
+                <div className="flex justify-between text-zinc-700">
+                  <span>Kembalian</span>
+                  <span>{formatIDR(selectedSale.change_due)}</span>
                 </div>
               </div>
             </div>
 
-            <div className="p-3.5 border-t border-white/[0.07] bg-[#0e1520] flex gap-2">
+            <div className="p-4 border-t border-[var(--line)] flex gap-2">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex-1 py-2 bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-lg text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="btn-primary w-full text-xs flex items-center justify-center gap-1.5"
               >
-                <Printer className="w-4 h-4 text-emerald-400" />
-                <span>Cetak Ulang</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedSale(null)}
-                className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-bold text-white transition-colors cursor-pointer"
-              >
-                Tutup
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                <span>Cetak Ulang Struk</span>
               </button>
             </div>
           </div>
@@ -382,42 +394,53 @@ export const SalesHistoryView: React.FC = () => {
 
       {/* Void Confirmation Modal */}
       {voidTarget && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0e1520] border border-white/10 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-
-            <div className="text-center">
-              <h3 className="text-base font-bold text-white">Batalkan Transaksi (Void)?</h3>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                Transaksi <span className="font-mono font-bold text-white">{voidTarget.receipt_number}</span> senilai{' '}
-                <span className="font-bold text-emerald-400">{formatIDR(voidTarget.total_amount)}</span> akan dibatalkan secara permanen.
-                Stok barang akan secara otomatis dikembalikan ke gudang cabang.
-              </p>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="void-modal-title"
+          onClick={() => setVoidTarget(null)}
+        >
+          <div
+            className="surface-card rounded-xl w-full max-w-sm p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 id="void-modal-title" className="text-base font-bold text-[var(--text-primary)]">
+                  Batalkan Transaksi?
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] mt-1">
+                  Struk <strong className="font-mono">{voidTarget.receipt_number}</strong> senilai{' '}
+                  <strong className="font-mono">{formatIDR(voidTarget.total_amount)}</strong> akan dibatalkan dan stok
+                  produk dikembalikan.
+                </p>
+              </div>
             </div>
 
             {voidError && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-300 text-xs text-center">
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs"
+              >
                 {voidError}
               </div>
             )}
 
-            <div className="flex gap-2 pt-2 border-t border-white/[0.07]">
-              <button
-                type="button"
-                onClick={() => setVoidTarget(null)}
-                className="flex-1 py-2.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] text-slate-300 text-xs font-semibold cursor-pointer transition-colors"
-              >
-                Jangan Batalkan
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setVoidTarget(null)} className="btn-secondary flex-1 text-xs">
+                Batal
               </button>
               <button
                 type="button"
                 disabled={voidLoading}
                 onClick={executeVoid}
-                className="flex-1 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer transition-colors"
+                className="min-h-[44px] flex-1 rounded-lg bg-[var(--danger)] text-white font-semibold text-xs px-4"
               >
-                {voidLoading ? 'Membatalkan...' : 'Ya, Batalkan Transaksi'}
+                {voidLoading ? 'Membatalkan...' : 'Ya, Batalkan (Void)'}
               </button>
             </div>
           </div>
