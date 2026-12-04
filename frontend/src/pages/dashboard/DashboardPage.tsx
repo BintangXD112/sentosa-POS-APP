@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
-import type { ReportData } from '../../types';
+import type { ReportData, SaleSummary } from '../../types';
 
 const roleContent = {
   owner: {
@@ -46,31 +46,86 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
 
   const selectedDays = ranges.find((range) => range.label === selectedRange)?.days ?? 7;
 
+  const canViewReports = user?.role === 'owner' || user?.role === 'branch_manager';
+
   const loadDashboard = useCallback(async () => {
-    if (!currentBranch) return;
+    if (!currentBranch || !user) return;
     setLoading(true);
     setError(null);
     try {
       const end = new Date();
       const start = new Date(end);
       start.setDate(start.getDate() - (selectedDays - 1));
+      start.setHours(0, 0, 0, 0);
+
       const toDate = (date: Date) => {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, '0');
         const day = String(date.getDate()).padStart(2, '0');
         return `${year}-${month}-${day}`;
       };
-      const data = await apiRequest<ReportData>(
-        `/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`
-      );
-      setReport(data);
+
+      if (canViewReports) {
+        const data = await apiRequest<ReportData>(
+          `/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`
+        );
+        setReport(data);
+      } else if (user.role === 'cashier') {
+        const res = await apiRequest<{ sales: SaleSummary[] }>('/sales?limit=100');
+        const completedInRange = (res.sales || []).filter((s) => {
+          if (s.status !== 'completed') return false;
+          const created = new Date(s.created_at);
+          return created >= start && created <= end;
+        });
+
+        let totalSales = 0;
+        let cashSales = 0;
+        let nonCashSales = 0;
+        completedInRange.forEach((s) => {
+          totalSales += s.total_amount;
+          if (s.payment_method === 'cash') cashSales += s.total_amount;
+          else nonCashSales += s.total_amount;
+        });
+
+        const totalOrders = completedInRange.length;
+        setReport({
+          start_date: toDate(start),
+          end_date: toDate(end),
+          summary: {
+            total_sales: totalSales,
+            total_orders: totalOrders,
+            cash_sales: cashSales,
+            non_cash_sales: nonCashSales,
+            items_sold: totalOrders,
+            average_order_value: totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0,
+          },
+          top_products: [],
+          cashier_performance: [],
+        });
+      } else {
+        // inventory_staff does not have access to /reports/summary; keep empty summary without 403
+        setReport({
+          start_date: toDate(start),
+          end_date: toDate(end),
+          summary: {
+            total_sales: 0,
+            total_orders: 0,
+            cash_sales: 0,
+            non_cash_sales: 0,
+            items_sold: 0,
+            average_order_value: 0,
+          },
+          top_products: [],
+          cashier_performance: [],
+        });
+      }
     } catch (err: any) {
       setError(err?.message || 'Gagal memuat ringkasan data dari server.');
       setReport(null);
     } finally {
       setLoading(false);
     }
-  }, [currentBranch, selectedDays]);
+  }, [currentBranch, user, canViewReports, selectedDays]);
 
   useEffect(() => {
     loadDashboard();
