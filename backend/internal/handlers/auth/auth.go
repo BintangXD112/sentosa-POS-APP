@@ -1,4 +1,4 @@
-package handlers
+package auth
 
 import (
 	"fmt"
@@ -9,6 +9,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"pos-backend/internal/auth"
 	"pos-backend/internal/database"
+	"pos-backend/internal/models"
 )
 
 type LoginRequest struct {
@@ -28,13 +29,7 @@ type UserResponse struct {
 	Branches     []BranchResponse `json:"branches"`
 }
 
-type BranchResponse struct {
-	ID       uuid.UUID `json:"id"`
-	Name     string    `json:"name"`
-	Address  string    `json:"address"`
-	Phone    string    `json:"phone"`
-	IsActive bool      `json:"is_active"`
-}
+type BranchResponse = models.BranchResponse
 
 func Login(c *fiber.Ctx) error {
 	var req LoginRequest

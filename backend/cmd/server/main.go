@@ -19,7 +19,13 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/recover"
 	"github.com/joho/godotenv"
 	"pos-backend/internal/database"
-	"pos-backend/internal/handlers"
+	auditHandler "pos-backend/internal/handlers/audit"
+	authHandler "pos-backend/internal/handlers/auth"
+	businessHandler "pos-backend/internal/handlers/business"
+	inventoryHandler "pos-backend/internal/handlers/inventory"
+	posHandler "pos-backend/internal/handlers/pos"
+	reportsHandler "pos-backend/internal/handlers/reports"
+	usersHandler "pos-backend/internal/handlers/users"
 	"pos-backend/internal/middleware"
 )
 
@@ -98,76 +104,76 @@ func main() {
 	})
 
 	// Public Auth Routes
-	api.Post("/auth/login", handlers.Login)
-	api.Post("/auth/verify-2fa", handlers.VerifyTwoFactor)
-	api.Post("/auth/resend-2fa", handlers.ResendTwoFactorCode)
-	api.Post("/auth/forgot-password", handlers.ForgotPassword)
-	api.Get("/auth/verify-reset-token", handlers.VerifyResetToken)
-	api.Post("/auth/reset-password", handlers.ResetPassword)
+	api.Post("/auth/login", authHandler.Login)
+	api.Post("/auth/verify-2fa", authHandler.VerifyTwoFactor)
+	api.Post("/auth/resend-2fa", authHandler.ResendTwoFactorCode)
+	api.Post("/auth/forgot-password", authHandler.ForgotPassword)
+	api.Get("/auth/verify-reset-token", authHandler.VerifyResetToken)
+	api.Post("/auth/reset-password", authHandler.ResetPassword)
 
 	// Public QRIS pages (accessed by phone - no auth required)
-	api.Get("/qris/confirm/:id", handlers.ConfirmQRISPage)
-	api.Post("/qris/pay/:id", handlers.PayQRIS)
+	api.Get("/qris/confirm/:id", posHandler.ConfirmQRISPage)
+	api.Post("/qris/pay/:id", posHandler.PayQRIS)
 
 	// Protected Routes
 	protected := api.Group("", middleware.AuthRequired())
-	protected.Get("/auth/me", handlers.Me)
-	protected.Put("/auth/profile", handlers.UpdateProfile)
-	protected.Post("/auth/change-password", handlers.ChangePassword)
+	protected.Get("/auth/me", authHandler.Me)
+	protected.Put("/auth/profile", authHandler.UpdateProfile)
+	protected.Post("/auth/change-password", authHandler.ChangePassword)
 
 	// Business & Store Settings
-	protected.Get("/business", handlers.GetBusiness)
-	protected.Put("/business", middleware.RequireRoles("owner"), handlers.UpdateBusiness)
-	protected.Put("/business/two-factor", middleware.RequireRoles("owner"), handlers.UpdateTwoFactorSetting)
-	protected.Post("/branches", middleware.RequireRoles("owner"), handlers.CreateBranch)
-	protected.Put("/branches/:id", middleware.RequireRoles("owner"), handlers.UpdateBranch)
+	protected.Get("/business", businessHandler.GetBusiness)
+	protected.Put("/business", middleware.RequireRoles("owner"), businessHandler.UpdateBusiness)
+	protected.Put("/business/two-factor", middleware.RequireRoles("owner"), businessHandler.UpdateTwoFactorSetting)
+	protected.Post("/branches", middleware.RequireRoles("owner"), businessHandler.CreateBranch)
+	protected.Put("/branches/:id", middleware.RequireRoles("owner"), businessHandler.UpdateBranch)
 
 	// User Management (Owner only)
-	protected.Get("/users", middleware.RequireRoles("owner"), handlers.GetUsers)
-	protected.Post("/users", middleware.RequireRoles("owner"), handlers.CreateUser)
-	protected.Put("/users/:id", middleware.RequireRoles("owner"), handlers.UpdateUser)
-	protected.Delete("/users/:id", middleware.RequireRoles("owner"), handlers.DeleteUser)
+	protected.Get("/users", middleware.RequireRoles("owner"), usersHandler.GetUsers)
+	protected.Post("/users", middleware.RequireRoles("owner"), usersHandler.CreateUser)
+	protected.Put("/users/:id", middleware.RequireRoles("owner"), usersHandler.UpdateUser)
+	protected.Delete("/users/:id", middleware.RequireRoles("owner"), usersHandler.DeleteUser)
 
 	// Audit Logs (Owner only)
-	protected.Get("/audit-logs", middleware.RequireRoles("owner"), handlers.GetAuditLogs)
+	protected.Get("/audit-logs", middleware.RequireRoles("owner"), auditHandler.GetAuditLogs)
 
 	// Suppliers Management & Inbound Restock
-	protected.Get("/suppliers", handlers.GetSuppliers)
-	protected.Post("/suppliers", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), handlers.CreateSupplier)
-	protected.Put("/suppliers/:id", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), handlers.UpdateSupplier)
-	protected.Delete("/suppliers/:id", middleware.RequireRoles("owner", "branch_manager"), handlers.DeleteSupplier)
-	protected.Post("/suppliers/restock", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), handlers.RestockFromSupplier)
+	protected.Get("/suppliers", inventoryHandler.GetSuppliers)
+	protected.Post("/suppliers", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.CreateSupplier)
+	protected.Put("/suppliers/:id", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.UpdateSupplier)
+	protected.Delete("/suppliers/:id", middleware.RequireRoles("owner", "branch_manager"), inventoryHandler.DeleteSupplier)
+	protected.Post("/suppliers/restock", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.RestockFromSupplier)
 
 	// Branch-scoped routes
 	branchScoped := protected.Group("", middleware.ValidateBranchAccess())
 
 	// Catalog & Products
-	branchScoped.Get("/products", handlers.GetProducts)
-	branchScoped.Post("/products", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), handlers.CreateProduct)
-	branchScoped.Put("/products/:id", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), handlers.UpdateProduct)
-	branchScoped.Delete("/products/:id", middleware.RequireRoles("owner", "branch_manager"), handlers.DeleteProduct)
-	branchScoped.Get("/categories", handlers.GetCategories)
-	branchScoped.Get("/units", handlers.GetUnits)
+	branchScoped.Get("/products", inventoryHandler.GetProducts)
+	branchScoped.Post("/products", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.CreateProduct)
+	branchScoped.Put("/products/:id", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.UpdateProduct)
+	branchScoped.Delete("/products/:id", middleware.RequireRoles("owner", "branch_manager"), inventoryHandler.DeleteProduct)
+	branchScoped.Get("/categories", inventoryHandler.GetCategories)
+	branchScoped.Get("/units", inventoryHandler.GetUnits)
 
 	// Checkout Engine
-	branchScoped.Post("/checkout", handlers.ProcessCheckout)
+	branchScoped.Post("/checkout", posHandler.ProcessCheckout)
 
 	// Sales & Receipts
-	branchScoped.Get("/sales", handlers.GetSales)
-	branchScoped.Get("/sales/:id", handlers.GetSaleByID)
-	branchScoped.Post("/sales/:id/void", middleware.RequireRoles("owner", "branch_manager"), handlers.VoidSale)
+	branchScoped.Get("/sales", posHandler.GetSales)
+	branchScoped.Get("/sales/:id", posHandler.GetSaleByID)
+	branchScoped.Post("/sales/:id/void", middleware.RequireRoles("owner", "branch_manager"), posHandler.VoidSale)
 
 	// Inventory
-	branchScoped.Get("/inventory", handlers.GetBranchInventory)
-	branchScoped.Post("/inventory/adjust", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), handlers.AdjustStock)
-	branchScoped.Get("/inventory/movements", handlers.GetInventoryMovements)
+	branchScoped.Get("/inventory", inventoryHandler.GetBranchInventory)
+	branchScoped.Post("/inventory/adjust", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.AdjustStock)
+	branchScoped.Get("/inventory/movements", inventoryHandler.GetInventoryMovements)
 
 	// Reports
-	branchScoped.Get("/reports/summary", middleware.RequireRoles("owner", "branch_manager"), handlers.GetReportsSummary)
+	branchScoped.Get("/reports/summary", middleware.RequireRoles("owner", "branch_manager"), reportsHandler.GetReportsSummary)
 
 	// QRIS Simulation Session (protected)
-	protected.Post("/qris/session", handlers.CreateQRISSession)
-	protected.Get("/qris/status/:id", handlers.GetQRISStatus)
+	protected.Post("/qris/session", posHandler.CreateQRISSession)
+	protected.Get("/qris/status/:id", posHandler.GetQRISStatus)
 
 	// Embedded Static Frontend (React SPA)
 	app.Use("/", filesystem.New(filesystem.Config{

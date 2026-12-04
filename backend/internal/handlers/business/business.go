@@ -1,4 +1,4 @@
-package handlers
+package business
 
 import (
 	"strings"
@@ -7,7 +7,10 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"pos-backend/internal/database"
+	"pos-backend/internal/models"
 )
+
+type BranchResponse = models.BranchResponse
 
 type BusinessResponse struct {
 	ID              uuid.UUID `json:"id"`

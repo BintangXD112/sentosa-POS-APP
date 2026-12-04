@@ -1,4 +1,4 @@
-package handlers
+package auth
 
 import (
 	"github.com/gofiber/fiber/v2"

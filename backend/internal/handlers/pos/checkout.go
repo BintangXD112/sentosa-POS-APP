@@ -1,4 +1,4 @@
-package handlers
+package pos
 
 import (
 	"encoding/json"

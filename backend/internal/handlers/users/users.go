@@ -1,4 +1,4 @@
-package handlers
+package users
 
 import (
 	"strings"
@@ -8,7 +8,10 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"pos-backend/internal/database"
+	"pos-backend/internal/models"
 )
+
+type BranchResponse = models.BranchResponse
 
 type UserListItem struct {
 	ID        uuid.UUID        `json:"id"`
