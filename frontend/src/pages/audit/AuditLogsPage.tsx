@@ -10,9 +10,9 @@ import {
   FileDown,
   AlertCircle,
 } from 'lucide-react';
-import { apiRequest } from '../api/client';
-import { useAuthStore } from '../store/authStore';
-import { exportAuditLogsPdf } from '../utils/pdfExport';
+import { apiRequest } from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
+import { exportAuditLogsPdf } from '../../utils/pdfExport';
 
 interface AuditLogItem {
   id: string;

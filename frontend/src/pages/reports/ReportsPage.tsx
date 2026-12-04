@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { FileDown, AlertCircle, RefreshCw, BarChart3 } from 'lucide-react';
-import { apiRequest } from '../api/client';
-import { useAuthStore } from '../store/authStore';
-import { exportSalesReportPdf } from '../utils/pdfExport';
-import type { ReportData } from '../types';
+import { apiRequest } from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
+import { exportSalesReportPdf } from '../../utils/pdfExport';
+import type { ReportData } from '../../types';
 
 export const ReportsPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();

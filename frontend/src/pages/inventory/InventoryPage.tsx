@@ -13,10 +13,10 @@ import {
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
-import { apiRequest } from '../api/client';
-import { useAuthStore } from '../store/authStore';
-import { exportInventoryReportPdf } from '../utils/pdfExport';
-import type { InventoryMovement } from '../types';
+import { apiRequest } from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
+import { exportInventoryReportPdf } from '../../utils/pdfExport';
+import type { InventoryMovement } from '../../types';
 
 interface InventoryItem {
   product_id: string;

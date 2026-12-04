@@ -7,14 +7,14 @@ import { Sidebar, MobileTopBar } from './components/layout/Sidebar';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
-import { PosPage } from './pages/PosPage';
-import { InventoryPage } from './pages/InventoryPage';
-import { SalesHistoryPage } from './pages/SalesHistoryPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { SuppliersPage } from './pages/SuppliersPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { AuditLogsPage } from './pages/AuditLogsPage';
-import { DashboardPage } from './pages/DashboardPage';
+import { PosPage } from './pages/pos/PosPage';
+import { InventoryPage } from './pages/inventory/InventoryPage';
+import { SalesHistoryPage } from './pages/sales/SalesHistoryPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
+import { SuppliersPage } from './pages/suppliers/SuppliersPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
+import { AuditLogsPage } from './pages/audit/AuditLogsPage';
+import { DashboardPage } from './pages/dashboard/DashboardPage';
 
 type AuthPage = 'login' | 'forgot-password';
 

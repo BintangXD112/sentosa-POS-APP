@@ -12,10 +12,10 @@ import {
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
-import { apiRequest } from '../api/client';
-import { useAuthStore } from '../store/authStore';
-import { exportTransactionsListPdf } from '../utils/pdfExport';
-import type { SaleDetail, SaleSummary } from '../types';
+import { apiRequest } from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
+import { exportTransactionsListPdf } from '../../utils/pdfExport';
+import type { SaleDetail, SaleSummary } from '../../types';
 
 export const SalesHistoryPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();

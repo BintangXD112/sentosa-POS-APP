@@ -15,10 +15,10 @@ import {
   AlertCircle,
   Info,
 } from 'lucide-react';
-import { useAuthStore } from '../store/authStore';
-import { useThemeStore, type AccentColor } from '../store/themeStore';
-import { apiRequest } from '../api/client';
-import type { Branch, Role } from '../types';
+import { useAuthStore } from '../../store/authStore';
+import { useThemeStore, type AccentColor } from '../../store/themeStore';
+import { apiRequest } from '../../api/client';
+import type { Branch, Role } from '../../types';
 
 type Section = 'profile' | 'store' | 'users' | 'security' | 'appearance' | 'about';
 

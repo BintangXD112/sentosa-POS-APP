@@ -5,9 +5,9 @@ import {
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
-import { apiRequest } from '../api/client';
-import { useAuthStore } from '../store/authStore';
-import type { ReportData } from '../types';
+import { apiRequest } from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
+import type { ReportData } from '../../types';
 
 const roleContent = {
   owner: {

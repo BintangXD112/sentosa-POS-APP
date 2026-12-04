@@ -17,10 +17,10 @@ import {
   RotateCcw,
   AlertCircle,
 } from 'lucide-react';
-import { apiRequest } from '../api/client';
-import { useAuthStore } from '../store/authStore';
-import { useCartStore } from '../store/cartStore';
-import type { Category, Product, SaleDetail } from '../types';
+import { apiRequest } from '../../api/client';
+import { useAuthStore } from '../../store/authStore';
+import { useCartStore } from '../../store/cartStore';
+import type { Category, Product, SaleDetail } from '../../types';
 
 export const PosPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
