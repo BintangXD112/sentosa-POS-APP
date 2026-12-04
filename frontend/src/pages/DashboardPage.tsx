@@ -36,7 +36,7 @@ const ranges = [
   { label: '30 hari', days: 30 },
 ];
 
-export const DashboardView: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNavigate }) => {
+export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNavigate }) => {
   const { user, currentBranch } = useAuthStore();
   const content = roleContent[user?.role as keyof typeof roleContent] ?? roleContent.cashier;
   const [selectedRange, setSelectedRange] = useState('7 hari');

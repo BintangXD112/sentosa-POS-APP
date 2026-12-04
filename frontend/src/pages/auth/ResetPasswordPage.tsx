@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Store, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
-export const ResetPasswordView: React.FC = () => {
+export const ResetPasswordPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPass, setShowPass] = useState(false);

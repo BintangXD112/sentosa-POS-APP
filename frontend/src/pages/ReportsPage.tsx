@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { exportSalesReportPdf } from '../utils/pdfExport';
 import type { ReportData } from '../types';
 
-export const ReportsView: React.FC = () => {
+export const ReportsPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);

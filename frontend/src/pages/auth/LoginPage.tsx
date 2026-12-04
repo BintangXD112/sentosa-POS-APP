@@ -15,14 +15,14 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { useAuthStore } from '../store/authStore';
-import { useThemeStore } from '../store/themeStore';
+import { useAuthStore } from '../../store/authStore';
+import { useThemeStore } from '../../store/themeStore';
 
-interface LoginViewProps {
+interface LoginPageProps {
   onForgotPassword: () => void;
 }
 
-export const LoginView: React.FC<LoginViewProps> = ({ onForgotPassword }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

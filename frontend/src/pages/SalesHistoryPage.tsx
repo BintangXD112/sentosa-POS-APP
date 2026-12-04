@@ -17,7 +17,7 @@ import { useAuthStore } from '../store/authStore';
 import { exportTransactionsListPdf } from '../utils/pdfExport';
 import type { SaleDetail, SaleSummary } from '../types';
 
-export const SalesHistoryView: React.FC = () => {
+export const SalesHistoryPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [sales, setSales] = useState<SaleSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');

@@ -32,7 +32,7 @@ interface ManagedUser {
   branches: Branch[];
 }
 
-export const SettingsView: React.FC = () => {
+export const SettingsPage: React.FC = () => {
   const { user, currentBranch, setCurrentBranch, updateUser } = useAuthStore();
   const { colorMode, setColorMode, accentColor, setAccentColor, compactMode, setCompactMode } = useThemeStore();
   const [activeSection, setActiveSection] = useState<Section>('profile');

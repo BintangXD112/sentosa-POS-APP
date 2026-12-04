@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Store, Mail, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 
-interface ForgotPasswordViewProps {
+interface ForgotPasswordPageProps {
   onBack: () => void;
 }
 
-export const ForgotPasswordView: React.FC<ForgotPasswordViewProps> = ({ onBack }) => {
+export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBack }) => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);

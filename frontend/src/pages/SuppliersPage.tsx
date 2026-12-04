@@ -20,7 +20,7 @@ import { apiRequest } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import type { Supplier, Product, InventoryMovement } from '../types';
 
-export const SuppliersView: React.FC = () => {
+export const SuppliersPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<'suppliers' | 'history'>('suppliers');
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);

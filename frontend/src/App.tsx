@@ -3,18 +3,18 @@ import { Store, RefreshCw } from 'lucide-react';
 import { useAuthStore, isTokenExpired } from './store/authStore';
 import { useThemeStore } from './store/themeStore';
 import { apiRequest } from './api/client';
-import { Sidebar, MobileTopBar } from './components/Sidebar';
-import { LoginView } from './views/LoginView';
-import { ForgotPasswordView } from './views/ForgotPasswordView';
-import { ResetPasswordView } from './views/ResetPasswordView';
-import { PosView } from './views/PosView';
-import { InventoryView } from './views/InventoryView';
-import { SalesHistoryView } from './views/SalesHistoryView';
-import { ReportsView } from './views/ReportsView';
-import { SuppliersView } from './views/SuppliersView';
-import { SettingsView } from './views/SettingsView';
-import { AuditLogsView } from './views/AuditLogsView';
-import { DashboardView } from './views/DashboardView';
+import { Sidebar, MobileTopBar } from './components/layout/Sidebar';
+import { LoginPage } from './pages/auth/LoginPage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { PosPage } from './pages/PosPage';
+import { InventoryPage } from './pages/InventoryPage';
+import { SalesHistoryPage } from './pages/SalesHistoryPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { SuppliersPage } from './pages/SuppliersPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { AuditLogsPage } from './pages/AuditLogsPage';
+import { DashboardPage } from './pages/DashboardPage';
 
 type AuthPage = 'login' | 'forgot-password';
 
@@ -136,7 +136,7 @@ export function App() {
   }, [token, logout, updateLastActive]);
 
   if (page === 'reset-password') {
-    return <ResetPasswordView />;
+    return <ResetPasswordPage />;
   }
 
   if (isVerifyingSession) {
@@ -158,9 +158,9 @@ export function App() {
 
   if (!token || !user) {
     if (authPage === 'forgot-password') {
-      return <ForgotPasswordView onBack={() => setAuthPage('login')} />;
+      return <ForgotPasswordPage onBack={() => setAuthPage('login')} />;
     }
-    return <LoginView onForgotPassword={() => setAuthPage('forgot-password')} />;
+    return <LoginPage onForgotPassword={() => setAuthPage('forgot-password')} />;
   }
 
   const closeMobileSidebar = () => {
@@ -215,14 +215,14 @@ export function App() {
           sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
         } pt-14 lg:pt-0 min-h-screen`}
       >
-        {activeTab === 'dashboard' && <DashboardView onNavigate={setActiveTab} />}
-        {activeTab === 'pos' && <PosView />}
-        {activeTab === 'inventory' && <InventoryView />}
-        {activeTab === 'suppliers' && <SuppliersView />}
-        {activeTab === 'sales' && <SalesHistoryView />}
-        {activeTab === 'reports' && <ReportsView />}
-        {activeTab === 'audit-logs' && <AuditLogsView />}
-        {activeTab === 'settings' && <SettingsView />}
+        {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
+        {activeTab === 'pos' && <PosPage />}
+        {activeTab === 'inventory' && <InventoryPage />}
+        {activeTab === 'suppliers' && <SuppliersPage />}
+        {activeTab === 'sales' && <SalesHistoryPage />}
+        {activeTab === 'reports' && <ReportsPage />}
+        {activeTab === 'audit-logs' && <AuditLogsPage />}
+        {activeTab === 'settings' && <SettingsPage />}
       </main>
     </div>
   );

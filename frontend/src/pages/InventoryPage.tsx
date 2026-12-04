@@ -63,7 +63,7 @@ const emptyForm = (): ProductFormState => ({
   min_stock_alert: '5',
 });
 
-export const InventoryView: React.FC = () => {
+export const InventoryPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<'stocks' | 'movements'>('stocks');
   const [inventory, setInventory] = useState<InventoryItem[]>([]);

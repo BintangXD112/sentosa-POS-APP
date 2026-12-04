@@ -20,9 +20,9 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { useAuthStore } from '../store/authStore';
-import { useCartStore } from '../store/cartStore';
-import { useThemeStore } from '../store/themeStore';
+import { useAuthStore } from '../../store/authStore';
+import { useCartStore } from '../../store/cartStore';
+import { useThemeStore } from '../../store/themeStore';
 
 interface SidebarProps {
   activeTab: string;

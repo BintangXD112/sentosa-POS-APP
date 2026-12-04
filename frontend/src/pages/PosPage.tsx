@@ -22,7 +22,7 @@ import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import type { Category, Product, SaleDetail } from '../types';
 
-export const PosView: React.FC = () => {
+export const PosPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const { items, addItem, updateQuantity, removeItem, clearCart, getSubtotal } = useCartStore();
 

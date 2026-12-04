@@ -45,7 +45,7 @@ const CATEGORIES = [
   { id: 'settings', label: 'Pengaturan' },
 ];
 
-export const AuditLogsView: React.FC = () => {
+export const AuditLogsPage: React.FC = () => {
   const { user } = useAuthStore();
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [stats, setStats] = useState<AuditLogStats>({
