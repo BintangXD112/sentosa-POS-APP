@@ -414,10 +414,132 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      {/* Content Table */}
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          [...Array(4)].map((_, i) => <div key={i} className="h-32 surface-card rounded-xl animate-pulse" />)
+        ) : activeTab === 'stocks' ? (
+          paginatedInventory.length === 0 ? (
+            <div className="surface-card rounded-xl p-8 text-center text-[var(--text-muted)]">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada data stok</p>
+              <p className="text-xs mt-1">Tambahkan produk baru untuk mulai mengelola inventaris cabang.</p>
+            </div>
+          ) : (
+            paginatedInventory.map((item) => {
+              const isOut = item.stock_quantity <= 0;
+              const isLow = item.stock_quantity > 0 && item.stock_quantity <= item.min_stock_alert;
+              return (
+                <article key={item.product_id} className="surface-card rounded-xl p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">{item.product_name}</h3>
+                      <p className="text-xs font-mono text-[var(--text-muted)] mt-0.5">
+                        {item.sku} · {item.category_name || '-'}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded text-xs font-semibold border shrink-0 ${
+                        isOut
+                          ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
+                          : isLow
+                          ? 'bg-[var(--warning-soft)] text-[var(--warning-text)] border-[var(--warning-border)]'
+                          : 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]'
+                      }`}
+                    >
+                      {isOut ? 'Habis' : isLow ? 'Menipis' : 'Aman'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--line-subtle)] text-xs">
+                    <span className="text-[var(--text-secondary)]">Stok tersedia</span>
+                    <span className="font-mono text-base font-bold text-[var(--text-primary)]">
+                      {item.stock_quantity} {item.unit_symbol || 'pcs'}
+                    </span>
+                  </div>
+
+                  {(canAdjustStock || canManageProducts || canDeleteProduct) && (
+                    <div className="flex items-center gap-2 pt-1">
+                      {canAdjustStock && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAdjustingItem(item);
+                            setNewStockVal(item.stock_quantity);
+                            setAdjustNotes('');
+                            setAdjustError(null);
+                          }}
+                          className="btn-secondary flex-1 text-xs"
+                        >
+                          Sesuaikan Stok
+                        </button>
+                      )}
+                      {canManageProducts && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditProduct(item)}
+                          aria-label={`Edit produk ${item.product_name}`}
+                          className="btn-secondary w-11 px-0 flex items-center justify-center"
+                        >
+                          <Edit3 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      )}
+                      {canDeleteProduct && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmProduct(item)}
+                          aria-label={`Hapus produk ${item.product_name}`}
+                          className="min-h-[44px] w-11 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] flex items-center justify-center"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )
+        ) : paginatedMovements.length === 0 ? (
+          <div className="surface-card rounded-xl p-8 text-center text-xs text-[var(--text-muted)]">
+            Belum ada riwayat mutasi stok pada cabang ini.
+          </div>
+        ) : (
+          paginatedMovements.map((m) => (
+            <article key={m.id} className="surface-card rounded-xl p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">{m.product_name}</h3>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {new Date(m.created_at).toLocaleString('id-ID', {
+                      day: '2-digit',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    · <span className="font-mono uppercase">{m.movement_type}</span>
+                  </p>
+                </div>
+                <span
+                  className={`font-mono text-sm font-bold ${
+                    m.quantity >= 0 ? 'text-[var(--accent-text)]' : 'text-[var(--danger-text)]'
+                  }`}
+                >
+                  {m.quantity >= 0 ? `+${m.quantity}` : m.quantity}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--line-subtle)] text-[var(--text-secondary)]">
+                <span>{m.notes || '-'}</span>
+                <span className="font-mono font-semibold text-[var(--text-primary)]">Sisa: {m.balance_after}</span>
+              </div>
+            </article>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Content Table */}
       <div className="surface-card rounded-xl overflow-hidden">
         {activeTab === 'stocks' ? (
-          <div className="overflow-x-auto">
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -516,7 +638,7 @@ export const InventoryPage: React.FC = () => {
             </table>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">

@@ -587,7 +587,54 @@ export const SettingsPage: React.FC = () => {
               {usersLoading ? (
                 <p className="text-xs text-[var(--text-muted)]">Memuat daftar staf...</p>
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                  {/* Mobile Staff Cards */}
+                  <div className="md:hidden space-y-3">
+                    {usersList.map((u) => (
+                      <div key={u.id} className="p-3.5 surface-inset rounded-lg flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[var(--text-primary)] truncate">{u.full_name}</p>
+                          <p className="text-xs font-mono text-[var(--text-muted)] truncate">
+                            {u.username} · {u.role}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingUser(u);
+                              setUUsername(u.username);
+                              setUFullName(u.full_name);
+                              setUEmail(u.email);
+                              setUPassword('');
+                              setURole(u.role);
+                              setUIsActive(u.is_active);
+                              setUBranchIds(u.branches?.map((b) => b.id) || []);
+                              setUserMsg(null);
+                              setUserModalOpen(true);
+                            }}
+                            aria-label={`Edit staf ${u.full_name}`}
+                            className="w-11 h-11 flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
+                          >
+                            <Edit2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                          {u.id !== user?.id && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(u)}
+                              aria-label={`Hapus staf ${u.full_name}`}
+                              className="w-11 h-11 flex items-center justify-center rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Staff Table */}
+                  <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse text-sm">
                     <thead>
                       <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase text-[var(--text-muted)]">
@@ -639,6 +686,7 @@ export const SettingsPage: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </div>
           )}

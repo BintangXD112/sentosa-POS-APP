@@ -180,9 +180,91 @@ export const SalesHistoryPage: React.FC = () => {
         </div>
       )}
 
-      {/* Table */}
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          [...Array(4)].map((_, i) => <div key={i} className="h-32 surface-card rounded-xl animate-pulse" />)
+        ) : paginatedSales.length === 0 ? (
+          <div className="surface-card rounded-xl p-8 text-center text-[var(--text-muted)]">
+            <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada riwayat transaksi</p>
+            <p className="text-xs mt-1">
+              {searchQuery
+                ? 'Tidak ada transaksi yang cocok dengan pencarian Anda.'
+                : 'Transaksi yang diselesaikan di kasir akan muncul di sini.'}
+            </p>
+          </div>
+        ) : (
+          paginatedSales.map((s) => {
+            const isVoid = s.status === 'voided';
+            return (
+              <article key={s.id} className="surface-card rounded-xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-sm font-bold text-[var(--text-primary)] truncate">{s.receipt_number}</p>
+                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                      {new Date(s.created_at).toLocaleString('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}{' '}
+                      · {s.cashier_name || '-'}
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded text-xs font-semibold border shrink-0 ${
+                      isVoid
+                        ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
+                        : 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]'
+                    }`}
+                  >
+                    {isVoid ? 'Void' : 'Selesai'}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--line-subtle)]">
+                  <span className="font-mono text-xs uppercase text-[var(--text-secondary)]">{s.payment_method}</span>
+                  <span
+                    className={`font-mono text-base font-bold ${
+                      isVoid ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {formatIDR(s.total_amount)}
+                  </span>
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => viewSaleDetail(s.id)}
+                    className="btn-secondary flex-1 text-xs inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                    <span>Lihat Struk</span>
+                  </button>
+                  {canVoid && !isVoid && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoidTarget(s);
+                        setVoidError(null);
+                      }}
+                      className="min-h-[44px] px-4 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Ban className="w-4 h-4" aria-hidden="true" />
+                      <span>Void</span>
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
       <div className="surface-card rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">

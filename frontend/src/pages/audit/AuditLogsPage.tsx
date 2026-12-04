@@ -208,8 +208,47 @@ export const AuditLogsPage: React.FC = () => {
         </div>
       )}
 
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          [...Array(4)].map((_, i) => <div key={i} className="h-28 surface-card rounded-xl animate-pulse" />)
+        ) : logs.length === 0 ? (
+          <div className="surface-card rounded-xl p-8 text-center text-xs text-[var(--text-muted)]">
+            <ShieldCheck className="w-7 h-7 mx-auto mb-2 opacity-60" aria-hidden="true" />
+            Tidak ada catatan log audit yang sesuai filter.
+          </div>
+        ) : (
+          logs.map((log) => (
+            <article key={log.id} className="surface-card rounded-xl p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono text-xs font-bold text-[var(--accent-text)] truncate">{log.action}</p>
+                  <p className="text-sm font-semibold text-[var(--text-primary)] mt-0.5">{log.actor_name || 'Sistem'}</p>
+                  <p className="text-xs font-mono text-[var(--text-muted)]">
+                    {new Date(log.created_at).toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveLog(log)}
+                  aria-label={`Lihat payload JSON log ${log.action}`}
+                  className="btn-secondary px-3 text-xs shrink-0 inline-flex items-center gap-1.5"
+                >
+                  <FileJson className="w-4 h-4" aria-hidden="true" />
+                  <span>Detail</span>
+                </button>
+              </div>
+              <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--line-subtle)] text-[var(--text-muted)] font-mono">
+                <span>{log.entity_type}</span>
+                <span>{log.ip_address || '-'}</span>
+              </div>
+            </article>
+          ))
+        )}
+      </div>
+
       <div className="surface-card rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[var(--surface-2)] border-b border-[var(--line)] text-xs font-semibold uppercase text-[var(--text-muted)]">

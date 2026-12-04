@@ -168,7 +168,8 @@
     color: var(--text-primary);
     margin: 0;
     padding: 0;
-    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-feature-settings: 'tnum' 1;
@@ -234,7 +235,15 @@
   color: var(--text-primary);
   border-radius: 0.5rem;
   min-height: 44px;
+  font-size: 16px;
+  scroll-margin-bottom: 6rem;
   transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+@media (min-width: 640px) {
+  .input-field {
+    font-size: 0.875rem;
+  }
 }
 
 .input-field::placeholder {

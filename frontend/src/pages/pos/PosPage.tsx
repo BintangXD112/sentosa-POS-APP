@@ -465,7 +465,7 @@ export const PosPage: React.FC = () => {
                     disabled={isOutOfStock}
                     onClick={() => addItem(p)}
                     aria-label={`${p.name}, harga ${formatIDR(p.selling_price)}, stok ${p.stock}`}
-                    className={`text-left surface-card rounded-xl p-3.5 flex flex-col justify-between min-h-[138px] transition-colors ${
+                    className={`min-w-0 text-left surface-card rounded-xl p-3 sm:p-3.5 flex flex-col justify-between min-h-[136px] transition-colors ${
                       isOutOfStock
                         ? 'opacity-50'
                         : cartQty > 0
@@ -525,18 +525,28 @@ export const PosPage: React.FC = () => {
       </div>
 
       {/* Mobile Fixed Cart Bar */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--surface-1)] border-t border-[var(--line)] px-4 py-3 flex items-center justify-between gap-3">
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--surface-1)] border-t border-[var(--line)] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-2.5 shadow-lg">
         <div className="min-w-0">
           <p className="text-xs text-[var(--text-muted)]">{totalCartItems} item di keranjang</p>
           <p className="text-base font-bold font-mono text-[var(--text-primary)] truncate">{formatIDR(subtotal)}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsMobileCartOpen(true)}
-          className="btn-primary px-5 text-sm shrink-0"
-        >
-          Lihat Keranjang
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsMobileCartOpen(true)}
+            className="btn-secondary px-3.5 text-xs"
+          >
+            Keranjang
+          </button>
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={handleOpenCheckout}
+            className="btn-primary px-4 text-xs"
+          >
+            Bayar
+          </button>
+        </div>
       </div>
 
       {/* Mobile Cart Sheet */}
@@ -549,7 +559,7 @@ export const PosPage: React.FC = () => {
           onClick={() => setIsMobileCartOpen(false)}
         >
           <div
-            className="w-full max-h-[85vh] bg-[var(--surface-1)] rounded-t-2xl flex flex-col overflow-hidden"
+            className="w-full max-h-[88dvh] bg-[var(--surface-1)] rounded-t-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-end p-2 border-b border-[var(--line-subtle)]">
