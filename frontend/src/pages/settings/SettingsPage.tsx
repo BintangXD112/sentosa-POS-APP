@@ -277,6 +277,10 @@ export const SettingsPage: React.FC = () => {
       setUserMsg({ type: 'error', text: 'Lengkapi nama, username, dan kata sandi (minimal 6 karakter).' });
       return;
     }
+    if (!editingUser && uBranchIds.length === 0) {
+      setUserMsg({ type: 'error', text: 'Pilih minimal satu cabang untuk user baru.' });
+      return;
+    }
     setUserSaving(true);
     try {
       if (editingUser) {
@@ -1045,6 +1049,37 @@ export const SettingsPage: React.FC = () => {
                   className="input-field w-full px-3 text-sm"
                 />
               </div>
+              <fieldset className="space-y-2">
+                <legend className="block text-xs font-semibold text-[var(--text-primary)]">
+                  Assign Cabang {editingUser ? '(opsional untuk diubah)' : '(wajib)'}
+                </legend>
+                {branchesList.length === 0 ? (
+                  <p className="text-xs text-[var(--text-muted)]">Belum ada cabang aktif.</p>
+                ) : (
+                  <div className="space-y-2 rounded-lg border border-[var(--line)] p-3">
+                    {branchesList.filter((branch) => branch.is_active).map((branch) => (
+                      <label key={branch.id} className="flex min-h-11 items-center gap-2 text-sm text-[var(--text-primary)]">
+                        <input
+                          type="checkbox"
+                          checked={uBranchIds.includes(branch.id)}
+                          onChange={(e) => {
+                            setUBranchIds((current) => e.target.checked
+                              ? [...current, branch.id]
+                              : current.filter((id) => id !== branch.id));
+                          }}
+                          className="h-4 w-4 accent-[var(--accent)]"
+                        />
+                        <span>{branch.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {editingUser && (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Biarkan pilihan seperti semula jika assignment cabang tidak ingin diubah.
+                  </p>
+                )}
+              </fieldset>
             </div>
 
             <div className="flex gap-2 pt-2">
