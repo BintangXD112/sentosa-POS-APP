@@ -123,7 +123,10 @@ export const SettingsPage: React.FC = () => {
       const availableBranches = data.branches?.length ? data.branches : (user?.branches || []);
       setBranchesList(availableBranches);
     } catch (e) {
-      console.error(e);
+      // Keep staff branch assignment usable when an older production backend
+      // does not expose GET /business yet. Owner login already includes branches.
+      setBranchesList(user?.branches || []);
+      if (!user?.branches?.length) console.error(e);
     } finally {
       setBizLoading(false);
     }
