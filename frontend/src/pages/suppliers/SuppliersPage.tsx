@@ -28,6 +28,8 @@ export const SuppliersPage: React.FC = () => {
   const [poModalOpen, setPoModalOpen] = useState(false);
   const [poSupplierId, setPoSupplierId] = useState('');
   const [poItems, setPoItems] = useState<Array<{ productId: string; quantity: number }>>([]);
+  const [poProductId, setPoProductId] = useState('');
+  const [poQuantity, setPoQuantity] = useState(1);
   const [poSaving, setPoSaving] = useState(false);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -121,18 +123,18 @@ export const SuppliersPage: React.FC = () => {
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
-
   useEffect(() => {
     if (activeTab === 'history') loadReceivingHistory();
     else if (activeTab === 'purchase-orders') loadPurchaseOrders();
     else loadSuppliers();
   }, [activeTab, loadSuppliers, loadReceivingHistory, loadPurchaseOrders]);
 
-  const openPurchaseOrder = () => { if (!currentBranch) { setLoadError('Cabang aktif belum tersedia.'); return; } if (!products.length) { setLoadError('Produk belum tersedia. Muat ulang halaman atau tambahkan produk terlebih dahulu.'); return; } setPoSupplierId(suppliers[0]?.id || ''); setPoItems([{ productId: products[0].id, quantity: 1 }]); setPoModalOpen(true); };
+  const openPurchaseOrder = () => { if (!currentBranch) { setLoadError('Cabang aktif belum tersedia.'); return; } if (!products.length) { setLoadError('Produk belum tersedia. Muat ulang halaman atau tambahkan produk terlebih dahulu.'); return; } setPoSupplierId(suppliers[0]?.id || ''); setPoItems([]); setPoProductId(products[0].id); setPoQuantity(1); setPoModalOpen(true); };
+  const addPOItem = () => { if (!poProductId || poQuantity < 1) return; setPoItems((items) => { const existing = items.find((item) => item.productId === poProductId); return existing ? items.map((item) => item.productId === poProductId ? { ...item, quantity: item.quantity + poQuantity } : item) : [...items, { productId: poProductId, quantity: poQuantity }]; }); setPoQuantity(1); };
   const savePurchaseOrder = async (e: React.FormEvent) => {
     e.preventDefault(); if (!currentBranch) { setLoadError('Cabang aktif belum tersedia.'); return; } if (!poItems.length || poItems.some((x) => !x.productId || x.quantity < 1)) { setLoadError('Pilih produk dan jumlah pesanan yang valid.'); return; }
     setPoSaving(true); setLoadError(null);
-    try { await apiRequest('/purchase-orders', { method: 'POST', body: JSON.stringify({ branch_id: currentBranch.id, supplier_id: poSupplierId || undefined, items: poItems }) }); setPoModalOpen(false); loadPurchaseOrders(); }
+    try { await apiRequest('/purchase-orders', { method: 'POST', body: JSON.stringify({ branch_id: currentBranch.id, supplier_id: poSupplierId || undefined, items: poItems.map((x) => ({ product_id: x.productId, quantity: x.quantity })) }) }); setPoModalOpen(false); loadPurchaseOrders(); }
     catch (err: any) { setLoadError(err?.message || 'Gagal membuat purchase order.'); } finally { setPoSaving(false); }
   };
   const updatePO = async (id: string, action: 'approve' | 'receive') => { try { await apiRequest(`/purchase-orders/${id}/${action}`, { method: 'POST', body: action === 'receive' ? JSON.stringify({}) : undefined }); loadPurchaseOrders(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui purchase order.'); } };
@@ -547,11 +549,12 @@ export const SuppliersPage: React.FC = () => {
       {/* Supplier Add/Edit Modal */}
       {poModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 p-4 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="po-modal-title">
-          <form onSubmit={savePurchaseOrder} className="surface-card rounded-xl w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between"><h2 id="po-modal-title" className="text-base font-bold text-[var(--text-primary)]">Buat Purchase Order</h2><button type="button" onClick={() => setPoModalOpen(false)} className="w-10 h-10 rounded-lg hover:bg-[var(--surface-3)]"><X className="w-4 h-4 mx-auto" /></button></div>
+          <form onSubmit={savePurchaseOrder} className="surface-card rounded-xl w-full max-w-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between"><div><h2 id="po-modal-title" className="text-base font-bold text-[var(--text-primary)]">Buat Purchase Order</h2><p className="text-xs text-[var(--text-muted)] mt-1">Pilih barang dan jumlah, lalu tambahkan ke daftar PO.</p></div><button type="button" onClick={() => setPoModalOpen(false)} aria-label="Tutup purchase order" className="w-10 h-10 rounded-lg hover:bg-[var(--surface-3)]"><X className="w-4 h-4 mx-auto" /></button></div>
             <div><label className="block text-xs font-semibold mb-1">Supplier</label><select value={poSupplierId} onChange={(e) => setPoSupplierId(e.target.value)} className="input-field w-full text-sm"><option value="">Supplier umum</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
-            <div className="space-y-2"><div className="flex items-center justify-between"><label className="text-xs font-semibold">Barang</label><button type="button" onClick={() => setPoItems([...poItems, { productId: products[0]?.id || '', quantity: 1 }])} className="text-xs text-[var(--accent-text)] font-semibold">+ Tambah baris</button></div>{poItems.map((item, index) => <div key={index} className="flex gap-2"><select value={item.productId} onChange={(e) => setPoItems(poItems.map((x, i) => i === index ? { ...x, productId: e.target.value } : x))} className="input-field flex-1 text-sm"><option value="">Pilih produk</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}</select><input type="number" min="1" value={item.quantity} onChange={(e) => setPoItems(poItems.map((x, i) => i === index ? { ...x, quantity: Number(e.target.value) } : x))} className="input-field w-24 text-sm" /></div>)}</div>
-            <div className="flex gap-2"><button type="button" onClick={() => setPoModalOpen(false)} className="btn-secondary flex-1 text-xs">Batal</button><button type="submit" disabled={poSaving} className="btn-primary flex-1 text-xs">{poSaving ? 'Menyimpan...' : 'Simpan PO'}</button></div>
+            <div className="p-3 rounded-xl bg-[var(--surface-2)] border border-[var(--line)] space-y-2"><label className="text-xs font-semibold">Tambah barang</label><div className="flex flex-col sm:flex-row gap-2"><select value={poProductId} onChange={(e) => setPoProductId(e.target.value)} className="input-field flex-1 text-sm"><option value="">Pilih produk</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select><input type="number" min="1" value={poQuantity} onChange={(e) => setPoQuantity(Number(e.target.value))} aria-label="Jumlah pesanan" className="input-field sm:w-24 text-sm" /><button type="button" onClick={addPOItem} className="btn-primary text-xs whitespace-nowrap"><Plus className="w-4 h-4 inline mr-1" />Tambahkan</button></div></div>
+            <div className="flex items-center justify-between"><span className="text-xs font-semibold">Daftar barang PO</span><span className="text-xs text-[var(--text-muted)]">{poItems.length} jenis barang</span></div><div className="border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] max-h-[35vh] overflow-y-auto">{poItems.length ? poItems.map((item) => { const product = products.find((p) => p.id === item.productId); return <div key={item.productId} className="flex items-center gap-3 px-3 py-2.5"><span className="flex-1 text-xs text-[var(--text-primary)]">{product?.name || item.productId}<br /><span className="text-[var(--text-muted)]">{product?.sku || ''}</span></span><input type="number" min="1" value={item.quantity} onChange={(e) => setPoItems(poItems.map((x) => x.productId === item.productId ? { ...x, quantity: Number(e.target.value) } : x))} aria-label={`Jumlah ${product?.name || item.productId}`} className="input-field w-24 text-sm text-right" /><button type="button" onClick={() => setPoItems(poItems.filter((x) => x.productId !== item.productId))} aria-label={`Hapus ${product?.name || item.productId}`} className="w-9 h-9 rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"><Trash2 className="w-4 h-4 mx-auto" /></button></div>; }) : <p className="p-4 text-xs text-center text-[var(--text-muted)]">Belum ada barang. Pilih produk lalu klik Tambahkan.</p>}</div>
+            <div className="flex gap-2"><button type="button" onClick={() => setPoModalOpen(false)} className="btn-secondary flex-1 text-xs">Batal</button><button type="submit" disabled={poSaving || !poItems.length} className="btn-primary flex-1 text-xs">{poSaving ? 'Menyimpan...' : 'Simpan PO'}</button></div>
           </form>
         </div>
       )}
