@@ -40,6 +40,13 @@ func ListPromotions(c *fiber.Ctx) error {
 }
 func CreatePromotion(c *fiber.Ctx) error {
 	biz := c.Locals("business_id").(uuid.UUID)
+	var promotionCount int
+	if err := database.Pool.QueryRow(c.Context(), `SELECT COUNT(*) FROM promotions WHERE business_id=$1`, biz).Scan(&promotionCount); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Gagal memeriksa jumlah voucher"})
+	}
+	if promotionCount >= 5 {
+		return c.Status(409).JSON(fiber.Map{"error": "Maksimal 5 voucher per toko. Hapus voucher lama sebelum membuat yang baru."})
+	}
 	var req struct {
 		Code          string     `json:"code"`
 		Name          string     `json:"name"`
@@ -69,4 +76,42 @@ func CreatePromotion(c *fiber.Ctx) error {
 		return c.Status(409).JSON(fiber.Map{"error": "Kode promo sudah digunakan atau data tidak valid"})
 	}
 	return c.Status(201).JSON(fiber.Map{"id": id, "code": req.Code})
+}
+
+func UpdatePromotionStatus(c *fiber.Ctx) error {
+	biz := c.Locals("business_id").(uuid.UUID)
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ID voucher tidak valid"})
+	}
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := c.BodyParser(&req); err != nil || req.Enabled == nil {
+		return c.Status(400).JSON(fiber.Map{"error": "Status voucher tidak valid"})
+	}
+	res, err := database.Pool.Exec(c.Context(), `UPDATE promotions SET is_active=$1 WHERE id=$2 AND business_id=$3`, *req.Enabled, id, biz)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Gagal memperbarui status voucher"})
+	}
+	if res.RowsAffected() == 0 {
+		return c.Status(404).JSON(fiber.Map{"error": "Voucher tidak ditemukan"})
+	}
+	return c.JSON(fiber.Map{"message": "Status voucher diperbarui", "is_active": *req.Enabled})
+}
+
+func DeletePromotion(c *fiber.Ctx) error {
+	biz := c.Locals("business_id").(uuid.UUID)
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "ID voucher tidak valid"})
+	}
+	res, err := database.Pool.Exec(c.Context(), `DELETE FROM promotions WHERE id=$1 AND business_id=$2`, id, biz)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Gagal menghapus voucher"})
+	}
+	if res.RowsAffected() == 0 {
+		return c.Status(404).JSON(fiber.Map{"error": "Voucher tidak ditemukan"})
+	}
+	return c.JSON(fiber.Map{"message": "Voucher berhasil dihapus"})
 }

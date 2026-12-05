@@ -127,6 +127,8 @@ func main() {
 	protected.Post("/customers", businessHandler.CreateCustomer)
 	protected.Get("/promotions", middleware.RequireRoles("owner", "branch_manager"), businessHandler.ListPromotions)
 	protected.Post("/promotions", middleware.RequireRoles("owner", "branch_manager"), businessHandler.CreatePromotion)
+	protected.Put("/promotions/:id/status", middleware.RequireRoles("owner", "branch_manager"), businessHandler.UpdatePromotionStatus)
+	protected.Delete("/promotions/:id", middleware.RequireRoles("owner", "branch_manager"), businessHandler.DeletePromotion)
 	protected.Put("/business", middleware.RequireRoles("owner"), businessHandler.UpdateBusiness)
 	protected.Put("/business/two-factor", middleware.RequireRoles("owner"), businessHandler.UpdateTwoFactorSetting)
 	protected.Post("/branches", middleware.RequireRoles("owner"), businessHandler.CreateBranch)

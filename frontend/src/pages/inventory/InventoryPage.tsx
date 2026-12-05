@@ -84,6 +84,7 @@ export const InventoryPage: React.FC = () => {
   const canAdjustStock = user?.role === 'owner' || user?.role === 'branch_manager' || user?.role === 'inventory_staff';
   const canManageProducts = user?.role === 'owner' || user?.role === 'branch_manager' || user?.role === 'inventory_staff';
   const canDeleteProduct = user?.role === 'owner' || user?.role === 'branch_manager';
+  const canManageInventoryFlows = canAdjustStock;
 
   const [deleteConfirmProduct, setDeleteConfirmProduct] = useState<InventoryItem | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -161,10 +162,10 @@ export const InventoryPage: React.FC = () => {
     else loadStocktakes();
   }, [activeTab, loadStock, loadMovements, loadTransfers, loadStocktakes]);
 
-  const openTransfer = () => { setTransferTo(user?.branches?.find((b) => b.id !== currentBranch?.id)?.id || ''); setTransferItems([{ productId: inventory[0]?.product_id || '', quantity: 1 }]); setTransferModal(true); };
-  const saveTransfer = async (e: React.FormEvent) => { e.preventDefault(); if (!transferTo || transferItems.some((x) => !x.productId || x.quantity < 1)) return; setTransferSaving(true); try { await apiRequest('/stock-transfers', { method: 'POST', body: JSON.stringify({ to_branch_id: transferTo, items: transferItems }) }); setTransferModal(false); loadTransfers(); } catch (err: any) { setLoadError(err?.message || 'Gagal membuat transfer stok.'); } finally { setTransferSaving(false); } };
+  const openTransfer = () => { if (!canManageInventoryFlows) return; if (!user?.branches?.some((b) => b.id !== currentBranch?.id)) { setLoadError('Belum ada cabang tujuan yang aktif untuk transfer stok.'); return; } if (!inventory.length) { setLoadError('Belum ada stok produk yang dapat ditransfer.'); return; } setTransferTo(user?.branches?.find((b) => b.id !== currentBranch?.id)?.id || ''); setTransferItems([{ productId: inventory[0].product_id, quantity: 1 }]); setTransferModal(true); };
+  const saveTransfer = async (e: React.FormEvent) => { e.preventDefault(); if (!transferTo) { setLoadError('Pilih cabang tujuan terlebih dahulu.'); return; } if (!transferItems.length || transferItems.some((x) => !x.productId || x.quantity < 1)) { setLoadError('Pilih produk dan jumlah transfer yang valid.'); return; } setTransferSaving(true); try { await apiRequest('/stock-transfers', { method: 'POST', body: JSON.stringify({ to_branch_id: transferTo, items: transferItems }) }); setTransferModal(false); loadTransfers(); } catch (err: any) { setLoadError(err?.message || 'Gagal membuat transfer stok.'); } finally { setTransferSaving(false); } };
   const updateTransfer = async (id: string, action: 'dispatch' | 'receive') => { try { await apiRequest(`/stock-transfers/${id}/${action}`, { method: 'POST' }); loadTransfers(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui transfer stok.'); } };
-  const openStocktake = () => { setStocktakeItems(inventory.map((x) => ({ productId: x.product_id, counted: x.stock_quantity }))); setStocktakeModal(true); };
+  const openStocktake = () => { if (!canManageInventoryFlows) return; if (!inventory.length) { setLoadError('Belum ada stok produk untuk dihitung.'); return; } setStocktakeItems(inventory.map((x) => ({ productId: x.product_id, counted: x.stock_quantity }))); setStocktakeModal(true); };
   const saveStocktake = async (e: React.FormEvent) => { e.preventDefault(); setStocktakeSaving(true); try { await apiRequest('/stock-opnames', { method: 'POST', body: JSON.stringify({ items: stocktakeItems.map((x) => ({ product_id: x.productId, counted_quantity: x.counted })) }) }); setStocktakeModal(false); loadStocktakes(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyimpan stock opname.'); } finally { setStocktakeSaving(false); } };
   const approveStocktake = async (id: string) => { try { await apiRequest(`/stock-opnames/${id}/approve`, { method: 'POST' }); loadStocktakes(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyetujui stock opname.'); } };
 
@@ -348,12 +349,12 @@ export const InventoryPage: React.FC = () => {
             <FileDown className="w-4 h-4" aria-hidden="true" />
             <span>Ekspor PDF</span>
           </button>
-          <button type="button" role="tab" aria-selected={activeTab === 'transfers'} onClick={() => { setActiveTab('transfers'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'transfers' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
+          {canManageInventoryFlows && <button type="button" role="tab" aria-selected={activeTab === 'transfers'} onClick={() => { setActiveTab('transfers'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'transfers' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
             <Send className="w-4 h-4" aria-hidden="true" /><span>Transfer Stok</span>
-          </button>
-          <button type="button" role="tab" aria-selected={activeTab === 'stocktakes'} onClick={() => { setActiveTab('stocktakes'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'stocktakes' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
+          </button>}
+          {canManageInventoryFlows && <button type="button" role="tab" aria-selected={activeTab === 'stocktakes'} onClick={() => { setActiveTab('stocktakes'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'stocktakes' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
             <Edit3 className="w-4 h-4" aria-hidden="true" /><span>Stock Opname</span>
-          </button>
+          </button>}
 
           {canManageProducts && (
             <button
@@ -448,7 +449,7 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'stocktakes' ? (
+      {activeTab === 'stocktakes' && !canManageInventoryFlows ? null : activeTab === 'stocktakes' ? (
         <div className="surface-card rounded-xl overflow-hidden"><div className="p-4 border-b border-[var(--line)] flex items-center justify-between"><div><h2 className="font-semibold text-[var(--text-primary)]">Stock Opname</h2><p className="text-xs text-[var(--text-muted)] mt-1">Catat hitung fisik dan ajukan penyesuaian stok.</p></div><button type="button" onClick={openStocktake} className="btn-primary text-xs">Mulai Opname</button></div><div className="divide-y divide-[var(--line)]">{stocktakes.length === 0 ? <p className="p-8 text-center text-sm text-[var(--text-muted)]">Belum ada stock opname.</p> : stocktakes.map((s) => <div key={s.id} className="p-4 flex items-center justify-between gap-3"><div><p className="font-mono text-sm text-[var(--text-primary)]">{s.id.slice(0, 8)}</p><p className="text-xs text-[var(--text-secondary)]">{s.line_count} produk · {s.status}</p></div>{s.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => approveStocktake(s.id)} className="btn-primary text-xs">Setujui</button>}</div>)}</div></div>
       ) : activeTab === 'transfers' ? (
         <div className="surface-card rounded-xl overflow-hidden">

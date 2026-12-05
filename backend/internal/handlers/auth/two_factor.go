@@ -25,6 +25,7 @@ type Verify2FARequest struct {
 	Code           string `json:"code"`
 	TrustDevice    bool   `json:"trust_device"`
 	DeviceName     string `json:"device_name"`
+	DeviceToken    string `json:"device_token"`
 }
 
 type Resend2FARequest struct {
@@ -258,10 +259,12 @@ func VerifyTwoFactor(c *fiber.Ctx) error {
 
 	var newDeviceToken string
 	if req.TrustDevice {
-		// Generate 30-day trusted device token
-		rawBytes := make([]byte, 24)
-		_, _ = rand.Read(rawBytes)
-		newDeviceToken = fmt.Sprintf("td-%s-%s", user.ID.String()[:8], hex.EncodeToString(rawBytes))
+		newDeviceToken = strings.TrimSpace(req.DeviceToken)
+		if len(newDeviceToken) < 16 || len(newDeviceToken) > 200 {
+			rawBytes := make([]byte, 24)
+			_, _ = rand.Read(rawBytes)
+			newDeviceToken = fmt.Sprintf("td-%s-%s", user.ID.String()[:8], hex.EncodeToString(rawBytes))
+		}
 
 		deviceName := req.DeviceName
 		if deviceName == "" {

@@ -22,6 +22,17 @@ interface LoginPageProps {
   onForgotPassword: () => void;
 }
 
+async function getStableDeviceToken(): Promise<string> {
+  const fingerprint = [navigator.userAgent, navigator.platform, navigator.language, Intl.DateTimeFormat().resolvedOptions().timeZone, window.screen.width, window.screen.height, window.devicePixelRatio, navigator.hardwareConcurrency || '', navigator.maxTouchPoints || ''].join('|');
+  if (window.crypto?.subtle) {
+    const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(fingerprint));
+    return `fp-${Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+  }
+  let hash = 0;
+  for (let i = 0; i < fingerprint.length; i += 1) hash = ((hash << 5) - hash + fingerprint.charCodeAt(i)) | 0;
+  return `fp-${Math.abs(hash).toString(36)}-${fingerprint.length.toString(36)}`;
+}
+
 export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -60,7 +71,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
     setLoading(true);
     setError(null);
     try {
-      const storedDeviceToken = localStorage.getItem('sentosa_device_token') || '';
+      const storedDeviceToken = await getStableDeviceToken();
+      localStorage.setItem('sentosa_device_token', storedDeviceToken);
 
       const res = await fetch('/api/v1/auth/login', {
         method: 'POST',
@@ -112,6 +124,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
         : navigator.userAgent.includes('iPhone')
         ? 'iPhone'
         : 'Browser Web';
+      const deviceToken = await getStableDeviceToken();
 
       const res = await fetch('/api/v1/auth/verify-2fa', {
         method: 'POST',
@@ -120,7 +133,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
           challenge_token: challengeToken,
           code: otpCode.trim(),
           trust_device: trustDevice,
-          device_name: `${userAgentDesc} (${window.location.hostname})`,
+          device_token: deviceToken,
+          device_name: userAgentDesc,
         }),
       });
 
@@ -128,7 +142,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
       if (!res.ok) throw new Error(data.error || 'Kode verifikasi tidak valid.');
 
       if (data.device_token) {
-        localStorage.setItem('sentosa_device_token', data.device_token);
+        localStorage.setItem('sentosa_device_token', data.device_token || deviceToken);
       }
 
       setAuth(data.token, data.user, trustDevice);

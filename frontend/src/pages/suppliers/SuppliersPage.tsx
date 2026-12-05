@@ -128,9 +128,9 @@ export const SuppliersPage: React.FC = () => {
     else loadSuppliers();
   }, [activeTab, loadSuppliers, loadReceivingHistory, loadPurchaseOrders]);
 
-  const openPurchaseOrder = () => { setPoSupplierId(suppliers[0]?.id || ''); setPoItems([{ productId: products[0]?.id || '', quantity: 1 }]); setPoModalOpen(true); };
+  const openPurchaseOrder = () => { if (!currentBranch) { setLoadError('Cabang aktif belum tersedia.'); return; } if (!products.length) { setLoadError('Produk belum tersedia. Muat ulang halaman atau tambahkan produk terlebih dahulu.'); return; } setPoSupplierId(suppliers[0]?.id || ''); setPoItems([{ productId: products[0].id, quantity: 1 }]); setPoModalOpen(true); };
   const savePurchaseOrder = async (e: React.FormEvent) => {
-    e.preventDefault(); if (!currentBranch || poItems.some((x) => !x.productId || x.quantity < 1)) return;
+    e.preventDefault(); if (!currentBranch) { setLoadError('Cabang aktif belum tersedia.'); return; } if (!poItems.length || poItems.some((x) => !x.productId || x.quantity < 1)) { setLoadError('Pilih produk dan jumlah pesanan yang valid.'); return; }
     setPoSaving(true); setLoadError(null);
     try { await apiRequest('/purchase-orders', { method: 'POST', body: JSON.stringify({ branch_id: currentBranch.id, supplier_id: poSupplierId || undefined, items: poItems }) }); setPoModalOpen(false); loadPurchaseOrders(); }
     catch (err: any) { setLoadError(err?.message || 'Gagal membuat purchase order.'); } finally { setPoSaving(false); }

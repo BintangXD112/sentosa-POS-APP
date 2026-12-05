@@ -5,7 +5,6 @@ import {
   Lock,
   Palette,
   Store,
-  Tags,
   Plus,
   Edit2,
   Trash2,
@@ -45,6 +44,32 @@ export const SettingsPage: React.FC<{ initialSection?: Section }> = ({ initialSe
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const togglePromotion = async (promo: (typeof promotions)[number]) => {
+    setPromoActionId(promo.id);
+    try {
+      await apiRequest(`/promotions/${promo.id}/status`, { method: 'PUT', body: JSON.stringify({ enabled: !promo.is_active }) });
+      await fetchPromotions();
+    } catch (e: any) {
+      setPromoMsg({ type: 'error', text: e?.message || 'Gagal mengubah status voucher.' });
+    } finally {
+      setPromoActionId(null);
+    }
+  };
+
+  const deletePromotion = async (promo: (typeof promotions)[number]) => {
+    if (!window.confirm(`Hapus voucher ${promo.code}?`)) return;
+    setPromoActionId(promo.id);
+    try {
+      await apiRequest(`/promotions/${promo.id}`, { method: 'DELETE' });
+      setPromoMsg({ type: 'success', text: 'Voucher berhasil dihapus.' });
+      await fetchPromotions();
+    } catch (e: any) {
+      setPromoMsg({ type: 'error', text: e?.message || 'Gagal menghapus voucher.' });
+    } finally {
+      setPromoActionId(null);
+    }
+  };
+
   useEffect(() => {
     if (user) {
       setFullName(user.full_name || '');
@@ -79,6 +104,7 @@ export const SettingsPage: React.FC<{ initialSection?: Section }> = ({ initialSe
   const [promoForm, setPromoForm] = useState({ code: '', name: '', discount_type: 'percentage', discount_value: '10', min_purchase: '0' });
   const [promoSaving, setPromoSaving] = useState(false);
   const [promoMsg, setPromoMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [promoActionId, setPromoActionId] = useState<string | null>(null);
 
   // Users (Owner)
   const [usersList, setUsersList] = useState<ManagedUser[]>([]);
@@ -376,7 +402,6 @@ export const SettingsPage: React.FC<{ initialSection?: Section }> = ({ initialSe
       ? [
           { id: 'store' as Section, label: 'Toko & Cabang', icon: Store },
           { id: 'users' as Section, label: 'Manajemen Staf', icon: Users },
-          { id: 'promotions' as Section, label: 'Promo & Pricing', icon: Tags },
         ]
       : []),
     { id: 'security', label: 'Keamanan', icon: Lock },
@@ -716,14 +741,14 @@ export const SettingsPage: React.FC<{ initialSection?: Section }> = ({ initialSe
           )}
 
           {activeSection === 'promotions' && canManagePromotions && (
-            <div className="space-y-5"><div><h2 className="text-lg font-bold text-[var(--text-primary)]">Diskon & Promo</h2><p className="text-sm text-[var(--text-secondary)] mt-1">Buat promo lalu masukkan kodenya saat checkout di halaman Kasir.</p></div>{renderMessage(promoMsg)}<form onSubmit={createPromotion} className="grid gap-4 sm:grid-cols-2 max-w-2xl rounded-xl border border-[var(--line)] p-4">
+            <div className="space-y-5"><div><h2 className="text-lg font-bold text-[var(--text-primary)]">Diskon & Promo</h2><p className="text-sm text-[var(--text-secondary)] mt-1">Buat promo lalu masukkan kodenya saat checkout di halaman Kasir.</p><p className="text-xs text-[var(--text-muted)] mt-1">Voucher aktif: {promotions.length}/5. Maksimal 5 voucher per toko. Hapus voucher lama sebelum membuat yang baru.</p></div>{renderMessage(promoMsg)}<form onSubmit={createPromotion} className="grid gap-4 sm:grid-cols-2 max-w-2xl rounded-xl border border-[var(--line)] p-4">
               <div><label htmlFor="promo-code" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Kode promo</label><input id="promo-code" required maxLength={40} value={promoForm.code} onChange={(e) => setPromoForm({ ...promoForm, code: e.target.value.toUpperCase() })} placeholder="Contoh: HEMAT10" className="input-field w-full text-sm" /><p className="mt-1 text-xs text-[var(--text-muted)]">Kode yang diketik kasir saat transaksi.</p></div>
               <div><label htmlFor="promo-name" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Nama promo</label><input id="promo-name" required value={promoForm.name} onChange={(e) => setPromoForm({ ...promoForm, name: e.target.value })} placeholder="Contoh: Diskon pelanggan baru" className="input-field w-full text-sm" /></div>
               <div><label htmlFor="promo-type" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Jenis diskon</label><select id="promo-type" value={promoForm.discount_type} onChange={(e) => setPromoForm({ ...promoForm, discount_type: e.target.value })} className="input-field w-full text-sm"><option value="percentage">Persentase (%)</option><option value="fixed">Potongan nominal (Rp)</option></select></div>
               <div><label htmlFor="promo-value" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">{promoForm.discount_type === 'percentage' ? 'Besar diskon (%)' : 'Besar potongan (Rp)'}</label><input id="promo-value" required type="number" min="1" max={promoForm.discount_type === 'percentage' ? 100 : undefined} step="1" value={promoForm.discount_value} onChange={(e) => setPromoForm({ ...promoForm, discount_value: e.target.value })} className="input-field w-full text-sm" /><p className="mt-1 text-xs text-[var(--text-muted)]">{promoForm.discount_type === 'percentage' ? 'Masukkan angka 1 sampai 100.' : 'Masukkan nominal Rupiah tanpa titik atau simbol.'}</p></div>
               <div><label htmlFor="promo-minimum" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Minimum belanja (Rp)</label><input id="promo-minimum" type="number" min="0" step="1" value={promoForm.min_purchase} onChange={(e) => setPromoForm({ ...promoForm, min_purchase: e.target.value })} className="input-field w-full text-sm" /><p className="mt-1 text-xs text-[var(--text-muted)]">Isi 0 jika promo tidak memiliki minimum belanja.</p></div>
-              <div className="flex items-end"><button type="submit" disabled={promoSaving} className="btn-primary min-h-11 w-full text-sm">{promoSaving ? 'Menyimpan...' : 'Simpan Promo'}</button></div>
-            </form><div className="divide-y divide-[var(--line)] overflow-hidden rounded-lg border border-[var(--line)]">{promotions.length === 0 ? <p className="p-5 text-sm text-[var(--text-muted)]">Belum ada promo.</p> : promotions.map((promo) => <div key={promo.id} className="flex items-center justify-between gap-3 p-3"><div><p className="font-mono text-sm font-semibold text-[var(--text-primary)]">{promo.code}</p><p className="text-xs text-[var(--text-secondary)]">{promo.name} · {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : `Rp ${promo.discount_value.toLocaleString('id-ID')}`}</p><p className="mt-1 text-xs text-[var(--text-muted)]">Minimum belanja Rp {promo.min_purchase.toLocaleString('id-ID')}</p></div><span className="text-xs text-[var(--accent-text)]">{promo.is_active ? 'Aktif' : 'Nonaktif'}</span></div>)}</div></div>
+              <div className="flex items-end"><button type="submit" disabled={promoSaving || promotions.length >= 5} className="btn-primary min-h-11 w-full text-sm">{promoSaving ? 'Menyimpan...' : promotions.length >= 5 ? 'Batas 5 Voucher Tercapai' : 'Simpan Promo'}</button></div>
+            </form><div className="divide-y divide-[var(--line)] overflow-hidden rounded-lg border border-[var(--line)]">{promotions.length === 0 ? <p className="p-5 text-sm text-[var(--text-muted)]">Belum ada promo.</p> : promotions.map((promo) => <div key={promo.id} className="flex items-center justify-between gap-3 p-3"><div><p className="font-mono text-sm font-semibold text-[var(--text-primary)]">{promo.code}</p><p className="text-xs text-[var(--text-secondary)]">{promo.name} · {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : `Rp ${promo.discount_value.toLocaleString('id-ID')}`}</p><p className="mt-1 text-xs text-[var(--text-muted)]">Minimum belanja Rp {promo.min_purchase.toLocaleString('id-ID')}</p></div><div className="flex items-center gap-2"><button type="button" disabled={promoActionId === promo.id} onClick={() => togglePromotion(promo)} className="btn-secondary min-h-9 px-3 text-xs">{promoActionId === promo.id ? 'Memproses...' : promo.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button><button type="button" disabled={promoActionId === promo.id} onClick={() => deletePromotion(promo)} className="btn-secondary min-h-9 px-3 text-xs text-[var(--danger-text)]">Hapus</button><span className="text-xs text-[var(--accent-text)]">{promo.is_active ? 'Aktif' : 'Nonaktif'}</span></div></div>)}</div></div>
           )}
 
           {activeSection === 'security' && (
