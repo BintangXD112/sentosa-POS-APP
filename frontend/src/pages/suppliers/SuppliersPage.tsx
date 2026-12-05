@@ -18,8 +18,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
+import { suppliersApi } from '../../api/suppliers';
 import { useAuthStore } from '../../store/authStore';
 import type { Supplier, Product, InventoryMovement } from '../../types';
+import { PageTabs } from '../../components/ui/PageTabs';
 
 export const SuppliersPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
@@ -82,7 +84,7 @@ export const SuppliersPage: React.FC = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await apiRequest<{ suppliers: Supplier[] }>('/suppliers');
+      const res = await suppliersApi.list();
       setSuppliers(res.suppliers || []);
     } catch (err: any) {
       setLoadError(err?.message || 'Gagal memuat daftar supplier.');
@@ -94,7 +96,7 @@ export const SuppliersPage: React.FC = () => {
   const loadProducts = useCallback(async () => {
     if (!currentBranch) return;
     try {
-      const res = await apiRequest<{ products: Product[] }>('/products?limit=150');
+      const res = await suppliersApi.products();
       setProducts(res.products || []);
     } catch (err) {
       console.error(err);
@@ -106,7 +108,7 @@ export const SuppliersPage: React.FC = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await apiRequest<{ movements: InventoryMovement[] }>('/inventory/movements?limit=100');
+      const res = await suppliersApi.receivingHistory();
       setReceivingMovements((res.movements || []).filter((m) => m.movement_type === 'receiving'));
     } catch (err: any) {
       setLoadError(err?.message || 'Gagal memuat riwayat pasokan.');
@@ -116,7 +118,7 @@ export const SuppliersPage: React.FC = () => {
   }, [currentBranch]);
 
   const loadPurchaseOrders = useCallback(async () => {
-    try { const res = await apiRequest<{ purchase_orders: typeof purchaseOrders }>('/purchase-orders'); setPurchaseOrders(res.purchase_orders || []); }
+    try { const res = await suppliersApi.purchaseOrders(); setPurchaseOrders(res.purchase_orders || []); }
     catch (err: any) { setLoadError(err?.message || 'Gagal memuat purchase order.'); }
   }, []);
 
@@ -134,10 +136,10 @@ export const SuppliersPage: React.FC = () => {
   const savePurchaseOrder = async (e: React.FormEvent) => {
     e.preventDefault(); if (!currentBranch) { setLoadError('Cabang aktif belum tersedia.'); return; } if (!poItems.length || poItems.some((x) => !x.productId || x.quantity < 1)) { setLoadError('Pilih produk dan jumlah pesanan yang valid.'); return; }
     setPoSaving(true); setLoadError(null);
-    try { await apiRequest('/purchase-orders', { method: 'POST', body: JSON.stringify({ branch_id: currentBranch.id, supplier_id: poSupplierId || undefined, items: poItems.map((x) => ({ product_id: x.productId, quantity: x.quantity })) }) }); setPoModalOpen(false); loadPurchaseOrders(); }
+    try { await suppliersApi.createPurchaseOrder({ branch_id: currentBranch.id, supplier_id: poSupplierId || undefined, items: poItems.map((x) => ({ product_id: x.productId, quantity: x.quantity })) }); setPoModalOpen(false); loadPurchaseOrders(); }
     catch (err: any) { setLoadError(err?.message || 'Gagal membuat purchase order.'); } finally { setPoSaving(false); }
   };
-  const updatePO = async (id: string, action: 'approve' | 'receive') => { try { await apiRequest(`/purchase-orders/${id}/${action}`, { method: 'POST', body: action === 'receive' ? JSON.stringify({}) : undefined }); loadPurchaseOrders(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui purchase order.'); } };
+  const updatePO = async (id: string, action: 'approve' | 'receive') => { try { if (action === 'approve') await suppliersApi.approvePurchaseOrder(id); else await suppliersApi.receivePurchaseOrder(id); loadPurchaseOrders(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui purchase order.'); } };
 
   const handleOpenAddSupplier = () => {
     setEditingSupplier(null);
@@ -301,52 +303,7 @@ export const SuppliersPage: React.FC = () => {
       </header>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div role="tablist" aria-label="Tab supplier" className="flex flex-wrap bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'suppliers'}
-            onClick={() => {
-              setActiveTab('suppliers');
-              setPage(1);
-            }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${
-              activeTab === 'suppliers'
-                ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
-                : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            <Truck className="w-4 h-4" aria-hidden="true" />
-            <span>Daftar Supplier</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'purchase-orders'}
-            onClick={() => { setActiveTab('purchase-orders'); setPage(1); }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'purchase-orders' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
-          >
-            <ClipboardList className="w-4 h-4" aria-hidden="true" />
-            <span>Purchase Order</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'history'}
-            onClick={() => {
-              setActiveTab('history');
-              setPage(1);
-            }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${
-              activeTab === 'history'
-                ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
-                : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            <History className="w-4 h-4" aria-hidden="true" />
-            <span>Riwayat Masuk</span>
-          </button>
-        </div>
+        <PageTabs label="Tab supplier" tabs={[{ id: 'suppliers', label: 'Daftar Supplier', icon: <Truck className="w-4 h-4" aria-hidden="true" /> }, { id: 'purchase-orders', label: 'Purchase Order', icon: <ClipboardList className="w-4 h-4" aria-hidden="true" /> }, { id: 'history', label: 'Riwayat Masuk', icon: <History className="w-4 h-4" aria-hidden="true" /> }]} activeTab={activeTab} onChange={(tab) => { setActiveTab(tab); setPage(1); }} />
 
         {activeTab === 'suppliers' && (
           <div className="relative w-full sm:w-72">

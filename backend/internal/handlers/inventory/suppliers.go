@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"pos-backend/internal/database"
+	inventoryservice "pos-backend/internal/services/inventory"
 )
 
 type SupplierItem struct {
@@ -99,6 +100,13 @@ func CreatePurchaseOrder(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil || req.BranchID == uuid.Nil || len(req.Items) == 0 {
 		return c.Status(400).JSON(fiber.Map{"error": "Cabang dan minimal satu barang wajib diisi"})
 	}
+	lines := make([]inventoryservice.PurchaseOrderLine, len(req.Items))
+	for i, line := range req.Items {
+		lines[i] = inventoryservice.PurchaseOrderLine{ProductID: line.ProductID, Quantity: line.Quantity}
+	}
+	if err := inventoryservice.ValidatePurchaseOrderLines(lines); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
 	if strings.TrimSpace(req.OrderNumber) == "" {
 		req.OrderNumber = fmt.Sprintf("PO-%d", time.Now().Unix())
 	}
@@ -112,9 +120,6 @@ func CreatePurchaseOrder(c *fiber.Ctx) error {
 		return c.Status(409).JSON(fiber.Map{"error": "Nomor purchase order sudah digunakan atau data supplier tidak valid"})
 	}
 	for _, line := range req.Items {
-		if line.ProductID == uuid.Nil || line.Quantity <= 0 {
-			return c.Status(400).JSON(fiber.Map{"error": "Item purchase order tidak valid"})
-		}
 		result, execErr := tx.Exec(c.Context(), `INSERT INTO purchase_order_lines(purchase_order_id,product_id,quantity) SELECT $1,id,$3 FROM products WHERE id=$2 AND business_id=$4`, id, line.ProductID, line.Quantity, bizID)
 		if execErr != nil || result.RowsAffected() == 0 {
 			return c.Status(400).JSON(fiber.Map{"error": "Produk purchase order tidak valid atau bukan milik bisnis ini"})

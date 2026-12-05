@@ -7,6 +7,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"pos-backend/internal/database"
+	inventoryservice "pos-backend/internal/services/inventory"
 )
 
 type StocktakeLineInput struct {
@@ -51,6 +52,13 @@ func CreateStocktake(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil || len(req.Items) == 0 {
 		return c.Status(400).JSON(fiber.Map{"error": "Minimal satu barang harus dihitung"})
 	}
+	lines := make([]inventoryservice.StocktakeLine, len(req.Items))
+	for i, line := range req.Items {
+		lines[i] = inventoryservice.StocktakeLine{ProductID: line.ProductID, CountedQuantity: line.CountedQuantity}
+	}
+	if err := inventoryservice.ValidateStocktakeLines(lines); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
 	tx, err := database.Pool.Begin(c.Context())
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai stock opname"})
@@ -61,9 +69,6 @@ func CreateStocktake(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal membuat stock opname"})
 	}
 	for _, line := range req.Items {
-		if line.ProductID == uuid.Nil || line.CountedQuantity < 0 {
-			return c.Status(400).JSON(fiber.Map{"error": "Data hitung tidak valid"})
-		}
 		var system int
 		if err = tx.QueryRow(c.Context(), `SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2`, branch, line.ProductID).Scan(&system); err != nil {
 			return c.Status(400).JSON(fiber.Map{"error": "Produk tidak memiliki stok di cabang ini"})

@@ -15,6 +15,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
+import { inventoryApi } from '../../api/inventory';
+import { PageTabs } from '../../components/ui/PageTabs';
 import { useAuthStore } from '../../store/authStore';
 import { exportInventoryReportPdf } from '../../utils/pdfExport';
 import type { InventoryMovement } from '../../types';
@@ -129,7 +131,7 @@ export const InventoryPage: React.FC = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await apiRequest<{ inventory: InventoryItem[] }>('/inventory');
+      const res = await inventoryApi.list();
       setInventory(res.inventory || []);
     } catch (e: any) {
       setLoadError(e?.message || 'Gagal memuat data stok inventaris.');
@@ -143,7 +145,7 @@ export const InventoryPage: React.FC = () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await apiRequest<{ movements: InventoryMovement[] }>('/inventory/movements?limit=100');
+      const res = await inventoryApi.movements();
       setMovements(res.movements || []);
     } catch (e: any) {
       setLoadError(e?.message || 'Gagal memuat riwayat mutasi stok.');
@@ -153,11 +155,11 @@ export const InventoryPage: React.FC = () => {
   }, [currentBranch]);
 
   const loadTransfers = useCallback(async () => {
-    try { const res = await apiRequest<{ transfers: typeof transfers }>('/stock-transfers'); setTransfers(res.transfers || []); }
+    try { const res = await inventoryApi.transfers(); setTransfers(res.transfers || []); }
     catch (e: any) { setLoadError(e?.message || 'Gagal memuat transfer stok.'); }
   }, []);
 
-  const loadStocktakes = useCallback(async () => { try { const res = await apiRequest<{ stock_opnames: typeof stocktakes }>('/stock-opnames'); setStocktakes(res.stock_opnames || []); } catch (e: any) { setLoadError(e?.message || 'Gagal memuat stock opname.'); } }, []);
+  const loadStocktakes = useCallback(async () => { try { const res = await inventoryApi.stocktakes(); setStocktakes(res.stock_opnames || []); } catch (e: any) { setLoadError(e?.message || 'Gagal memuat stock opname.'); } }, []);
 
   useEffect(() => {
     if (activeTab === 'stocks') loadStock();
@@ -168,11 +170,11 @@ export const InventoryPage: React.FC = () => {
 
   const openTransfer = () => { if (!canManageInventoryFlows) return; if (!user?.branches?.some((b) => b.id !== currentBranch?.id)) { setLoadError('Belum ada cabang tujuan yang aktif untuk transfer stok.'); return; } if (!inventory.length) { setLoadError('Belum ada stok produk yang dapat ditransfer.'); return; } setTransferTo(user?.branches?.find((b) => b.id !== currentBranch?.id)?.id || ''); setTransferItems([]); setTransferProductSearch(''); setTransferProductId(inventory[0].product_id); setTransferQuantity(1); setTransferModal(true); };
   const addTransferItem = () => { if (!transferProductId || transferQuantity < 1) return; setTransferItems((items) => { const existing = items.find((item) => item.productId === transferProductId); return existing ? items.map((item) => item.productId === transferProductId ? { ...item, quantity: item.quantity + transferQuantity } : item) : [...items, { productId: transferProductId, quantity: transferQuantity }]; }); setTransferQuantity(1); };
-  const saveTransfer = async (e: React.FormEvent) => { e.preventDefault(); if (!transferTo) { setLoadError('Pilih cabang tujuan terlebih dahulu.'); return; } if (!transferItems.length || transferItems.some((x) => !x.productId || x.quantity < 1)) { setLoadError('Pilih produk dan jumlah transfer yang valid.'); return; } setTransferSaving(true); try { await apiRequest('/stock-transfers', { method: 'POST', body: JSON.stringify({ to_branch_id: transferTo, items: transferItems.map((x) => ({ product_id: x.productId, quantity: x.quantity })) }) }); setTransferModal(false); loadTransfers(); } catch (err: any) { setLoadError(err?.message || 'Gagal membuat transfer stok.'); } finally { setTransferSaving(false); } };
-  const updateTransfer = async (id: string, action: 'dispatch' | 'receive') => { try { await apiRequest(`/stock-transfers/${id}/${action}`, { method: 'POST' }); loadTransfers(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui transfer stok.'); } };
+  const saveTransfer = async (e: React.FormEvent) => { e.preventDefault(); if (!transferTo) { setLoadError('Pilih cabang tujuan terlebih dahulu.'); return; } if (!transferItems.length || transferItems.some((x) => !x.productId || x.quantity < 1)) { setLoadError('Pilih produk dan jumlah transfer yang valid.'); return; } setTransferSaving(true); try { await inventoryApi.createTransfer(transferTo, transferItems.map((x) => ({ product_id: x.productId, quantity: x.quantity }))); setTransferModal(false); loadTransfers(); } catch (err: any) { setLoadError(err?.message || 'Gagal membuat transfer stok.'); } finally { setTransferSaving(false); } };
+  const updateTransfer = async (id: string, action: 'dispatch' | 'receive') => { try { if (action === 'dispatch') await inventoryApi.dispatchTransfer(id); else await inventoryApi.receiveTransfer(id); loadTransfers(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui transfer stok.'); } };
   const openStocktake = () => { if (!canManageInventoryFlows) return; if (!inventory.length) { setLoadError('Belum ada stok produk untuk dihitung.'); return; } setStocktakeItems(inventory.map((x) => ({ productId: x.product_id, counted: x.stock_quantity }))); setStocktakeSearch(''); setStocktakeModal(true); };
-  const saveStocktake = async (e: React.FormEvent) => { e.preventDefault(); setStocktakeSaving(true); try { await apiRequest('/stock-opnames', { method: 'POST', body: JSON.stringify({ items: stocktakeItems.map((x) => ({ product_id: x.productId, counted_quantity: x.counted })) }) }); setStocktakeModal(false); loadStocktakes(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyimpan stock opname.'); } finally { setStocktakeSaving(false); } };
-  const approveStocktake = async (id: string) => { try { await apiRequest(`/stock-opnames/${id}/approve`, { method: 'POST' }); loadStocktakes(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyetujui stock opname.'); } };
+  const saveStocktake = async (e: React.FormEvent) => { e.preventDefault(); setStocktakeSaving(true); try { await inventoryApi.createStocktake(stocktakeItems.map((x) => ({ product_id: x.productId, counted_quantity: x.counted }))); setStocktakeModal(false); loadStocktakes(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyimpan stock opname.'); } finally { setStocktakeSaving(false); } };
+  const approveStocktake = async (id: string) => { try { await inventoryApi.approveStocktake(id); loadStocktakes(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyetujui stock opname.'); } };
 
   const loadCatalogMeta = async () => {
     try {
@@ -369,50 +371,7 @@ export const InventoryPage: React.FC = () => {
 
       {/* Tabs & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div role="tablist" aria-label="Tampilan inventaris" className="flex flex-wrap bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'stocks'}
-            onClick={() => {
-              setActiveTab('stocks');
-              setPage(1);
-            }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-              activeTab === 'stocks'
-                ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
-                : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            <Boxes className="w-4 h-4" aria-hidden="true" />
-            <span>Stok Produk</span>
-          </button>
-          {canManageInventoryFlows && <>
-            <button type="button" role="tab" aria-selected={activeTab === 'transfers'} onClick={() => { setActiveTab('transfers'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${activeTab === 'transfers' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
-              <Send className="w-4 h-4" aria-hidden="true" /><span>Transfer Stok</span>
-            </button>
-            <button type="button" role="tab" aria-selected={activeTab === 'stocktakes'} onClick={() => { setActiveTab('stocktakes'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${activeTab === 'stocktakes' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
-              <Edit3 className="w-4 h-4" aria-hidden="true" /><span>Stock Opname</span>
-            </button>
-          </>}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'movements'}
-            onClick={() => {
-              setActiveTab('movements');
-              setPage(1);
-            }}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-              activeTab === 'movements'
-                ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
-                : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            <History className="w-4 h-4" aria-hidden="true" />
-            <span>Riwayat Mutasi</span>
-          </button>
-        </div>
+        <PageTabs label="Tampilan inventaris" tabs={[{ id: 'stocks', label: 'Stok Produk', icon: <Boxes className="w-4 h-4" aria-hidden="true" /> }, ...(canManageInventoryFlows ? [{ id: 'transfers' as const, label: 'Transfer Stok', icon: <Send className="w-4 h-4" aria-hidden="true" /> }, { id: 'stocktakes' as const, label: 'Stock Opname', icon: <Edit3 className="w-4 h-4" aria-hidden="true" /> }] : []), { id: 'movements', label: 'Riwayat Mutasi', icon: <History className="w-4 h-4" aria-hidden="true" /> }]} activeTab={activeTab} onChange={(tab) => { setActiveTab(tab); setPage(1); }} />
 
         {activeTab === 'stocks' && (
           <div className="relative w-full sm:w-72">
