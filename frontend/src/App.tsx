@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Store, RefreshCw } from 'lucide-react';
 import { useAuthStore, isTokenExpired } from './store/authStore';
 import { useThemeStore } from './store/themeStore';
@@ -7,14 +7,14 @@ import { Sidebar, MobileTopBar } from './components/layout/Sidebar';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
-import { PosPage } from './pages/pos/PosPage';
-import { InventoryPage } from './pages/inventory/InventoryPage';
-import { SalesHistoryPage } from './pages/sales/SalesHistoryPage';
-import { ReportsPage } from './pages/reports/ReportsPage';
-import { SuppliersPage } from './pages/suppliers/SuppliersPage';
-import { SettingsPage } from './pages/settings/SettingsPage';
-import { AuditLogsPage } from './pages/audit/AuditLogsPage';
-import { DashboardPage } from './pages/dashboard/DashboardPage';
+const PosPage = lazy(() => import('./pages/pos/PosPage').then((module) => ({ default: module.PosPage })));
+const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage').then((module) => ({ default: module.InventoryPage })));
+const SalesHistoryPage = lazy(() => import('./pages/sales/SalesHistoryPage').then((module) => ({ default: module.SalesHistoryPage })));
+const ReportsPage = lazy(() => import('./pages/reports/ReportsPage').then((module) => ({ default: module.ReportsPage })));
+const SuppliersPage = lazy(() => import('./pages/suppliers/SuppliersPage').then((module) => ({ default: module.SuppliersPage })));
+const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+const AuditLogsPage = lazy(() => import('./pages/audit/AuditLogsPage').then((module) => ({ default: module.AuditLogsPage })));
+const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 
 type AuthPage = 'login' | 'forgot-password';
 
@@ -215,15 +215,17 @@ export function App() {
           sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
         } pt-14 lg:pt-0 min-h-screen`}
       >
-        {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
-        {activeTab === 'pos' && <PosPage />}
-        {activeTab === 'inventory' && <InventoryPage />}
-        {activeTab === 'suppliers' && <SuppliersPage />}
-        {activeTab === 'discounts' && <SettingsPage initialSection="promotions" />}
-        {activeTab === 'sales' && <SalesHistoryPage />}
-        {activeTab === 'reports' && <ReportsPage />}
-        {activeTab === 'audit-logs' && <AuditLogsPage />}
-        {activeTab === 'settings' && <SettingsPage />}
+        <Suspense fallback={<div className="p-6"><div className="surface-card rounded-xl h-32 animate-pulse" /></div>}>
+          {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
+          {activeTab === 'pos' && <PosPage />}
+          {activeTab === 'inventory' && <InventoryPage />}
+          {activeTab === 'suppliers' && <SuppliersPage />}
+          {activeTab === 'discounts' && <SettingsPage initialSection="promotions" />}
+          {activeTab === 'sales' && <SalesHistoryPage />}
+          {activeTab === 'reports' && <ReportsPage />}
+          {activeTab === 'audit-logs' && <AuditLogsPage />}
+          {activeTab === 'settings' && <SettingsPage />}
+        </Suspense>
       </main>
     </div>
   );
