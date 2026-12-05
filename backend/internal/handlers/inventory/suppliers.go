@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -94,22 +95,18 @@ func CreatePurchaseOrder(c *fiber.Ctx) error {
 	if strings.TrimSpace(req.OrderNumber) == "" {
 		req.OrderNumber = fmt.Sprintf("PO-%d", time.Now().Unix())
 	}
-	tx, err := database.Pool.Begin(c.Context())
+	items := make([]inventoryservice.PurchaseOrderLine, len(req.Items))
+	for i, line := range req.Items {
+		items[i] = inventoryservice.PurchaseOrderLine{ProductID: line.ProductID, Quantity: line.Quantity}
+	}
+	id, err := inventoryrepo.New(database.Pool).CreatePurchaseOrder(c.Context(), inventoryrepo.PurchaseOrderCreate{BusinessID: bizID, UserID: userID, BranchID: req.BranchID, SupplierID: req.SupplierID, OrderNumber: req.OrderNumber, Notes: strings.TrimSpace(req.Notes), Items: items})
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai transaksi"})
-	}
-	defer tx.Rollback(c.Context())
-	id := uuid.New()
-	if _, err = tx.Exec(c.Context(), `INSERT INTO purchase_orders(id,business_id,branch_id,supplier_id,order_number,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, bizID, req.BranchID, req.SupplierID, req.OrderNumber, strings.TrimSpace(req.Notes), userID); err != nil {
-		return c.Status(409).JSON(fiber.Map{"error": "Nomor purchase order sudah digunakan atau data supplier tidak valid"})
-	}
-	for _, line := range req.Items {
-		result, execErr := tx.Exec(c.Context(), `INSERT INTO purchase_order_lines(purchase_order_id,product_id,quantity) SELECT $1,id,$3 FROM products WHERE id=$2 AND business_id=$4`, id, line.ProductID, line.Quantity, bizID)
-		if execErr != nil || result.RowsAffected() == 0 {
+		if errors.Is(err, inventoryrepo.ErrPurchaseOrderConflict) {
+			return c.Status(409).JSON(fiber.Map{"error": "Nomor purchase order sudah digunakan atau data supplier tidak valid"})
+		}
+		if errors.Is(err, inventoryrepo.ErrPurchaseOrderProductInvalid) {
 			return c.Status(400).JSON(fiber.Map{"error": "Produk purchase order tidak valid atau bukan milik bisnis ini"})
 		}
-	}
-	if err = tx.Commit(c.Context()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyimpan purchase order"})
 	}
 	database.LogAudit(c.Context(), bizID, &userID, "purchase_order.create", "purchase_order", id.String(), map[string]interface{}{"order_number": req.OrderNumber}, c.IP(), c.Get("User-Agent"))

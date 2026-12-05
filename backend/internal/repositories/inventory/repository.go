@@ -13,6 +13,8 @@ import (
 type Repository struct{ pool *pgxpool.Pool }
 
 var ErrProductNotInBranch = errors.New("produk tidak memiliki stok di cabang ini")
+var ErrPurchaseOrderConflict = errors.New("nomor purchase order sudah digunakan atau data supplier tidak valid")
+var ErrPurchaseOrderProductInvalid = errors.New("produk purchase order tidak valid atau bukan milik bisnis ini")
 
 func New(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
@@ -122,6 +124,38 @@ func (r *Repository) CreateStocktake(ctx context.Context, businessID, userID, br
 		difference := line.CountedQuantity - system
 		if _, err = tx.Exec(ctx, `INSERT INTO stock_opname_lines(opname_id,product_id,system_quantity,counted_quantity,difference) VALUES($1,$2,$3,$4,$5)`, id, line.ProductID, system, line.CountedQuantity, difference); err != nil {
 			return uuid.Nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+type PurchaseOrderCreate struct {
+	BusinessID  uuid.UUID
+	UserID      uuid.UUID
+	BranchID    uuid.UUID
+	SupplierID  *uuid.UUID
+	OrderNumber string
+	Notes       string
+	Items       []inventoryservice.PurchaseOrderLine
+}
+
+func (r *Repository) CreatePurchaseOrder(ctx context.Context, input PurchaseOrderCreate) (uuid.UUID, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
+	id := uuid.New()
+	if _, err = tx.Exec(ctx, `INSERT INTO purchase_orders(id,business_id,branch_id,supplier_id,order_number,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, input.BusinessID, input.BranchID, input.SupplierID, input.OrderNumber, input.Notes, input.UserID); err != nil {
+		return uuid.Nil, ErrPurchaseOrderConflict
+	}
+	for _, line := range input.Items {
+		result, execErr := tx.Exec(ctx, `INSERT INTO purchase_order_lines(purchase_order_id,product_id,quantity) SELECT $1,id,$3 FROM products WHERE id=$2 AND business_id=$4`, id, line.ProductID, line.Quantity, input.BusinessID)
+		if execErr != nil || result.RowsAffected() == 0 {
+			return uuid.Nil, ErrPurchaseOrderProductInvalid
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {
