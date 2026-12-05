@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
   History,
+  ClipboardList,
   ChevronLeft,
   ChevronRight,
   AlertCircle,
@@ -22,7 +23,12 @@ import type { Supplier, Product, InventoryMovement } from '../../types';
 
 export const SuppliersPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'suppliers' | 'history'>('suppliers');
+  const [activeTab, setActiveTab] = useState<'suppliers' | 'history' | 'purchase-orders'>('suppliers');
+  const [purchaseOrders, setPurchaseOrders] = useState<Array<{ id: string; order_number: string; status: string; supplier_name: string; created_at: string; total_quantity: number }>>([]);
+  const [poModalOpen, setPoModalOpen] = useState(false);
+  const [poSupplierId, setPoSupplierId] = useState('');
+  const [poItems, setPoItems] = useState<Array<{ productId: string; quantity: number }>>([]);
+  const [poSaving, setPoSaving] = useState(false);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [receivingMovements, setReceivingMovements] = useState<InventoryMovement[]>([]);
@@ -63,6 +69,7 @@ export const SuppliersPage: React.FC = () => {
         setSupplierModalOpen(false);
         setDeleteConfirmSupplier(null);
         setRestockModalOpen(false);
+        setPoModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleEsc);
@@ -106,14 +113,29 @@ export const SuppliersPage: React.FC = () => {
     }
   }, [currentBranch]);
 
+  const loadPurchaseOrders = useCallback(async () => {
+    try { const res = await apiRequest<{ purchase_orders: typeof purchaseOrders }>('/purchase-orders'); setPurchaseOrders(res.purchase_orders || []); }
+    catch (err: any) { setLoadError(err?.message || 'Gagal memuat purchase order.'); }
+  }, []);
+
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
 
   useEffect(() => {
     if (activeTab === 'history') loadReceivingHistory();
+    else if (activeTab === 'purchase-orders') loadPurchaseOrders();
     else loadSuppliers();
-  }, [activeTab, loadSuppliers, loadReceivingHistory]);
+  }, [activeTab, loadSuppliers, loadReceivingHistory, loadPurchaseOrders]);
+
+  const openPurchaseOrder = () => { setPoSupplierId(suppliers[0]?.id || ''); setPoItems([{ productId: products[0]?.id || '', quantity: 1 }]); setPoModalOpen(true); };
+  const savePurchaseOrder = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!currentBranch || poItems.some((x) => !x.productId || x.quantity < 1)) return;
+    setPoSaving(true); setLoadError(null);
+    try { await apiRequest('/purchase-orders', { method: 'POST', body: JSON.stringify({ branch_id: currentBranch.id, supplier_id: poSupplierId || undefined, items: poItems }) }); setPoModalOpen(false); loadPurchaseOrders(); }
+    catch (err: any) { setLoadError(err?.message || 'Gagal membuat purchase order.'); } finally { setPoSaving(false); }
+  };
+  const updatePO = async (id: string, action: 'approve' | 'receive') => { try { await apiRequest(`/purchase-orders/${id}/${action}`, { method: 'POST', body: action === 'receive' ? JSON.stringify({}) : undefined }); loadPurchaseOrders(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui purchase order.'); } };
 
   const handleOpenAddSupplier = () => {
     setEditingSupplier(null);
@@ -264,6 +286,10 @@ export const SuppliersPage: React.FC = () => {
               <PackagePlus className="w-4 h-4" aria-hidden="true" />
               <span>Catat Pasokan</span>
             </button>
+            <button type="button" onClick={openPurchaseOrder} className="btn-secondary px-4 text-xs inline-flex items-center gap-1.5">
+              <ClipboardList className="w-4 h-4" aria-hidden="true" />
+              <span>Buat PO</span>
+            </button>
             <button type="button" onClick={handleOpenAddSupplier} className="btn-primary px-4 text-xs inline-flex items-center gap-1.5">
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Tambah Supplier</span>
@@ -290,6 +316,16 @@ export const SuppliersPage: React.FC = () => {
           >
             <Truck className="w-4 h-4" aria-hidden="true" />
             <span>Daftar Supplier</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'purchase-orders'}
+            onClick={() => { setActiveTab('purchase-orders'); setPage(1); }}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'purchase-orders' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
+          >
+            <ClipboardList className="w-4 h-4" aria-hidden="true" />
+            <span>Purchase Order</span>
           </button>
           <button
             type="button"
@@ -339,7 +375,7 @@ export const SuppliersPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={activeTab === 'suppliers' ? loadSuppliers : loadReceivingHistory}
+            onClick={activeTab === 'suppliers' ? loadSuppliers : activeTab === 'history' ? loadReceivingHistory : loadPurchaseOrders}
             className="btn-secondary px-3 text-xs flex items-center gap-1.5"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -348,7 +384,17 @@ export const SuppliersPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'suppliers' ? (
+      {activeTab === 'purchase-orders' ? (
+        <div className="surface-card rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
+            <div><h2 className="font-semibold text-[var(--text-primary)]">Purchase Order</h2><p className="text-xs text-[var(--text-muted)] mt-1">Buat, setujui, dan terima pesanan supplier.</p></div>
+            <button type="button" onClick={openPurchaseOrder} className="btn-primary text-xs">Buat PO</button>
+          </div>
+          <div className="divide-y divide-[var(--line)]">
+            {purchaseOrders.length === 0 ? <p className="p-8 text-center text-sm text-[var(--text-muted)]">Belum ada purchase order.</p> : purchaseOrders.map((po) => <div key={po.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="font-mono font-semibold text-sm text-[var(--text-primary)]">{po.order_number}</p><p className="text-xs text-[var(--text-secondary)]">{po.supplier_name || 'Supplier umum'} · {po.total_quantity} unit</p></div><div className="flex items-center gap-2"><span className="text-xs font-semibold text-[var(--accent-text)]">{po.status}</span>{po.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => updatePO(po.id, 'approve')} className="btn-secondary text-xs">Setujui</button>}{po.status === 'approved' && <button type="button" onClick={() => updatePO(po.id, 'receive')} className="btn-primary text-xs">Terima</button>}</div></div>)}
+          </div>
+        </div>
+      ) : activeTab === 'suppliers' ? (
         loading ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[...Array(6)].map((_, i) => (
@@ -499,6 +545,17 @@ export const SuppliersPage: React.FC = () => {
       )}
 
       {/* Supplier Add/Edit Modal */}
+      {poModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 p-4 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="po-modal-title">
+          <form onSubmit={savePurchaseOrder} className="surface-card rounded-xl w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between"><h2 id="po-modal-title" className="text-base font-bold text-[var(--text-primary)]">Buat Purchase Order</h2><button type="button" onClick={() => setPoModalOpen(false)} className="w-10 h-10 rounded-lg hover:bg-[var(--surface-3)]"><X className="w-4 h-4 mx-auto" /></button></div>
+            <div><label className="block text-xs font-semibold mb-1">Supplier</label><select value={poSupplierId} onChange={(e) => setPoSupplierId(e.target.value)} className="input-field w-full text-sm"><option value="">Supplier umum</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+            <div className="space-y-2"><div className="flex items-center justify-between"><label className="text-xs font-semibold">Barang</label><button type="button" onClick={() => setPoItems([...poItems, { productId: products[0]?.id || '', quantity: 1 }])} className="text-xs text-[var(--accent-text)] font-semibold">+ Tambah baris</button></div>{poItems.map((item, index) => <div key={index} className="flex gap-2"><select value={item.productId} onChange={(e) => setPoItems(poItems.map((x, i) => i === index ? { ...x, productId: e.target.value } : x))} className="input-field flex-1 text-sm"><option value="">Pilih produk</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}</select><input type="number" min="1" value={item.quantity} onChange={(e) => setPoItems(poItems.map((x, i) => i === index ? { ...x, quantity: Number(e.target.value) } : x))} className="input-field w-24 text-sm" /></div>)}</div>
+            <div className="flex gap-2"><button type="button" onClick={() => setPoModalOpen(false)} className="btn-secondary flex-1 text-xs">Batal</button><button type="submit" disabled={poSaving} className="btn-primary flex-1 text-xs">{poSaving ? 'Menyimpan...' : 'Simpan PO'}</button></div>
+          </form>
+        </div>
+      )}
+
       {supplierModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"

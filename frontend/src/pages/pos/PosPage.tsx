@@ -39,8 +39,17 @@ export const PosPage: React.FC = () => {
   const [cashTendered, setCashTendered] = useState<number>(0);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [customers, setCustomers] = useState<Array<{ id: string; name: string; phone: string; points_balance: number }>>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [offlineCount, setOfflineCount] = useState(0);
+  const offlineKey = 'sentosa_offline_checkouts';
 
   const [completedSale, setCompletedSale] = useState<SaleDetail | null>(null);
+  const [shift, setShift] = useState<any>(null);
+  const [shiftCash, setShiftCash] = useState('0');
+  const [shiftBusy, setShiftBusy] = useState(false);
+  const [shiftError, setShiftError] = useState<string | null>(null);
 
   const [qrisStatus, setQrisStatus] = useState<'idle' | 'pending' | 'paid'>('idle');
   const [qrisPayUrl, setQrisPayUrl] = useState<string>('');
@@ -95,9 +104,34 @@ export const PosPage: React.FC = () => {
     loadCategories();
   }, [loadCategories, currentBranch]);
 
+  useEffect(() => { apiRequest<{ customers: typeof customers }>('/customers').then((res) => setCustomers(res.customers || [])).catch(() => undefined); }, [currentBranch]);
+
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
+
+  const loadShift = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ shift: any | null }>('/shifts/current');
+      setShift(res.shift || null);
+    } catch (e: any) { setShiftError(e?.message || 'Gagal memuat status shift.'); }
+  }, []);
+
+  useEffect(() => { loadShift(); }, [loadShift, currentBranch]);
+
+  const openShift = async () => {
+    setShiftBusy(true); setShiftError(null);
+    try { await apiRequest('/shifts/open', { method: 'POST', body: JSON.stringify({ opening_cash: Number(shiftCash) || 0 }) }); await loadShift(); }
+    catch (e: any) { setShiftError(e?.message || 'Gagal membuka shift.'); }
+    finally { setShiftBusy(false); }
+  };
+
+  const closeShift = async () => {
+    setShiftBusy(true); setShiftError(null);
+    try { await apiRequest('/shifts/close', { method: 'POST', body: JSON.stringify({ closing_cash: Number(shiftCash) || 0 }) }); setShiftCash('0'); await loadShift(); }
+    catch (e: any) { setShiftError(e?.message || 'Gagal menutup shift.'); }
+    finally { setShiftBusy(false); }
+  };
 
   const subtotal = getSubtotal();
   const totalCartItems = items.reduce((acc, i) => acc + i.quantity, 0);
@@ -158,6 +192,19 @@ export const PosPage: React.FC = () => {
 
   useEffect(() => () => stopQrisPoll(), [stopQrisPoll]);
 
+  useEffect(() => {
+    const refresh = () => { try { setOfflineCount(JSON.parse(localStorage.getItem(offlineKey) || '[]').length); } catch { setOfflineCount(0); } };
+    const flush = async () => {
+      if (!navigator.onLine) return;
+      let queue: any[] = []; try { queue = JSON.parse(localStorage.getItem(offlineKey) || '[]'); } catch { queue = []; }
+      const remaining: any[] = [];
+      for (const payload of queue) { try { await apiRequest('/checkout', { method: 'POST', body: JSON.stringify(payload) }); } catch { remaining.push(payload); } }
+      localStorage.setItem(offlineKey, JSON.stringify(remaining)); refresh();
+    };
+    refresh(); window.addEventListener('online', flush); flush();
+    return () => window.removeEventListener('online', flush);
+  }, []);
+
   const handleOpenCheckout = () => {
     setCashTendered(subtotal);
     setPaymentMethod('cash');
@@ -188,6 +235,7 @@ export const PosPage: React.FC = () => {
     setCheckoutLoading(true);
     setCheckoutError(null);
 
+    let checkoutPayload: any;
     try {
       const payload = {
         idempotency_key: crypto.randomUUID(),
@@ -200,7 +248,10 @@ export const PosPage: React.FC = () => {
           amount_paid: paymentMethod === 'cash' ? cashTendered : subtotal,
         },
         notes: `Transaksi Kasir - ${currentBranch.name}`,
+        customer_id: selectedCustomerId || undefined,
+        promo_code: promoCode.trim() || undefined,
       };
+      checkoutPayload = payload;
 
       const res = await apiRequest<any>('/checkout', {
         method: 'POST',
@@ -208,6 +259,8 @@ export const PosPage: React.FC = () => {
       });
 
       clearCart();
+      setSelectedCustomerId('');
+      setPromoCode('');
       setIsCheckoutOpen(false);
       stopQrisPoll();
 
@@ -215,7 +268,9 @@ export const PosPage: React.FC = () => {
       setCompletedSale(detail);
       loadProducts();
     } catch (err: any) {
-      setCheckoutError(err?.message || 'Checkout gagal diproses.');
+      if (!navigator.onLine || err?.status === 0 || err?.name === 'TypeError') {
+        try { const queue = JSON.parse(localStorage.getItem(offlineKey) || '[]'); queue.push(checkoutPayload); localStorage.setItem(offlineKey, JSON.stringify(queue)); setOfflineCount(queue.length); clearCart(); setIsCheckoutOpen(false); setCheckoutError('Koneksi terputus. Transaksi disimpan dan akan disinkronkan saat online.'); } catch { setCheckoutError('Koneksi terputus dan transaksi gagal disimpan.'); }
+      } else setCheckoutError(err?.message || 'Checkout gagal diproses.');
     } finally {
       setCheckoutLoading(false);
     }
@@ -341,6 +396,20 @@ export const PosPage: React.FC = () => {
         )}
       </header>
 
+      <section className="surface-card rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+        <div className="text-sm">
+          <span className="font-semibold text-[var(--text-primary)]">Shift Kasir: </span>
+          <span className={shift ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'}>{shift ? 'Aktif' : 'Belum dibuka'}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="shift-cash" className="sr-only">Nominal kas</label>
+          <input id="shift-cash" type="number" min="0" value={shiftCash} onChange={(e) => setShiftCash(e.target.value)} className="input-field w-36 text-sm" placeholder="Nominal kas" />
+          {shift ? <button type="button" onClick={closeShift} disabled={shiftBusy} className="btn-secondary text-xs">Tutup Shift</button> : <button type="button" onClick={openShift} disabled={shiftBusy} className="btn-primary text-xs">Buka Shift</button>}
+        </div>
+        {shiftError && <p className="text-xs text-[var(--danger-text)]" role="alert">{shiftError}</p>}
+        {offlineCount > 0 && <p className="text-xs text-[var(--warning-text)]" role="status">{offlineCount} transaksi menunggu sinkronisasi</p>}
+      </section>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Catalog Column */}
         <div className="lg:col-span-8 space-y-4">
@@ -359,6 +428,13 @@ export const PosPage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && products.length === 1 && products[0].barcode === searchQuery.trim()) {
+                    e.preventDefault();
+                    if (products[0].stock > 0) addItem(products[0]);
+                    setSearchQuery('');
+                  }
+                }}
                 placeholder="Cari nama produk, SKU, atau barcode..."
                 className="input-field w-full pl-10 pr-12 text-sm"
               />
@@ -608,6 +684,18 @@ export const PosPage: React.FC = () => {
               <div className="p-4 surface-inset rounded-lg flex items-center justify-between">
                 <span className="text-sm font-medium text-[var(--text-secondary)]">Total Tagihan</span>
                 <span className="text-2xl font-bold font-mono text-[var(--accent-text)]">{formatIDR(subtotal)}</span>
+              </div>
+
+              <div>
+                <label htmlFor="checkout-customer" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">Pelanggan / Member (opsional)</label>
+                <select id="checkout-customer" value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} className="input-field w-full text-sm">
+                  <option value="">Transaksi umum</option>
+                  {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || 'tanpa nomor'} · {customer.points_balance} poin</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="checkout-promo" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">Kode promo (opsional)</label>
+                <input id="checkout-promo" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} className="input-field w-full text-sm" placeholder="Contoh: HEMAT10" />
               </div>
 
               {checkoutError && (

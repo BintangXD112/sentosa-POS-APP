@@ -171,3 +171,8 @@ func GetReportsSummary(c *fiber.Ctx) error {
 		"cashier_performance": cashierStats,
 	})
 }
+
+func GetProfitLoss(c *fiber.Ctx) error {
+	biz:=c.Locals("business_id").(uuid.UUID); branch:=c.Locals("branch_id").(uuid.UUID); start,_:=time.Parse("2006-01-02",c.Query("start_date",time.Now().Format("2006-01-02"))); end,_:=time.Parse("2006-01-02",c.Query("end_date",time.Now().Format("2006-01-02")));end=end.Add(24*time.Hour)
+	var revenue,discount,cogs int64; var orders int; err:=database.Pool.QueryRow(c.Context(),`SELECT COALESCE(SUM(s.total_amount),0),COALESCE(SUM(s.discount_amount),0),COALESCE(SUM(sl.quantity*p.cost_price),0),COUNT(DISTINCT s.id) FROM sales s LEFT JOIN sale_lines sl ON sl.sale_id=s.id LEFT JOIN products p ON p.id=sl.product_id WHERE s.business_id=$1 AND s.branch_id=$2 AND s.status='completed' AND s.created_at>=$3 AND s.created_at<$4`,biz,branch,start,end).Scan(&revenue,&discount,&cogs,&orders);if err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal menghitung laba rugi"})};gross:=revenue-cogs;margin:=float64(0);if revenue>0{margin=float64(gross)*100/float64(revenue)};return c.JSON(fiber.Map{"start_date":start.Format("2006-01-02"),"end_date":end.Add(-time.Second).Format("2006-01-02"),"revenue":revenue,"discount":discount,"cogs":cogs,"gross_profit":gross,"gross_margin_percent":margin,"orders":orders})
+}

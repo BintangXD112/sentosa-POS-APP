@@ -27,9 +27,12 @@ type CheckoutRequest struct {
 	Items          []CartItemInput      `json:"items"`
 	Payment        CheckoutPaymentInput `json:"payment"`
 	Notes          string               `json:"notes"`
+	CustomerID     *uuid.UUID           `json:"customer_id,omitempty"`
+	PromoCode      string               `json:"promo_code,omitempty"`
 }
 
 type CheckoutReceiptLine struct {
+	SaleLineID  uuid.UUID `json:"sale_line_id,omitempty"`
 	ProductID   uuid.UUID `json:"product_id"`
 	ProductName string    `json:"product_name"`
 	UnitPrice   int64     `json:"unit_price"`
@@ -110,6 +113,12 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to begin transaction: " + err.Error(),
 		})
+	}
+	if req.CustomerID != nil {
+		var exists bool
+		if err := tx.QueryRow(c.Context(), `SELECT EXISTS(SELECT 1 FROM customers WHERE id=$1 AND business_id=$2)`, *req.CustomerID, bizID).Scan(&exists); err != nil || !exists {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Pelanggan tidak ditemukan"})
+		}
 	}
 	defer tx.Rollback(c.Context())
 
@@ -219,7 +228,16 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		})
 	}
 
-	totalAmount := calculatedSubtotal
+	discountAmount := int64(0)
+	if strings.TrimSpace(req.PromoCode) != "" {
+		var typ string; var val, min int64; var promoID uuid.UUID
+		err = tx.QueryRow(c.Context(), `SELECT id,discount_type,discount_value,min_purchase FROM promotions WHERE business_id=$1 AND code=$2 AND is_active AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>=NOW()) AND (usage_limit IS NULL OR used_count<usage_limit) FOR UPDATE`, bizID, strings.ToUpper(strings.TrimSpace(req.PromoCode))).Scan(&promoID,&typ,&val,&min)
+		if err != nil { return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error":"Kode promo tidak valid atau sudah tidak berlaku"}) }
+		if calculatedSubtotal < min { return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error":"Minimal pembelian untuk promo belum tercapai"}) }
+		if typ == "percentage" { discountAmount = calculatedSubtotal * val / 100 } else { discountAmount = val }; if discountAmount > calculatedSubtotal { discountAmount = calculatedSubtotal }
+		_, err = tx.Exec(c.Context(), `UPDATE promotions SET used_count=used_count+1 WHERE id=$1`, promoID); if err != nil { return c.Status(500).JSON(fiber.Map{"error":"Gagal memakai promo"}) }
+	}
+	totalAmount := calculatedSubtotal - discountAmount
 	if req.Payment.AmountPaid < totalAmount {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error":       fmt.Sprintf("Payment amount (%d) is less than total required (%d)", req.Payment.AmountPaid, totalAmount),
@@ -241,19 +259,26 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		seqCount = 0
 	}
 	receiptNumber := fmt.Sprintf("RCP-%s-%04d", datePrefix, seqCount+1)
+	loyaltyPoints := int(totalAmount / 10000)
+	var shiftID *uuid.UUID
+	_ = tx.QueryRow(c.Context(), `SELECT id FROM cashier_shifts WHERE business_id=$1 AND branch_id=$2 AND user_id=$3 AND status='open' LIMIT 1`, bizID, branchID, userID).Scan(&shiftID)
 
 	// Insert Sale Record
 	saleID := uuid.New()
 	_, err = tx.Exec(c.Context(), `
 		INSERT INTO sales (
 			id, business_id, branch_id, user_id, receipt_number,
-			subtotal, discount_amount, tax_amount, total_amount, status, notes
-		) VALUES ($1, $2, $3, $4, $5, $6, 0, 0, $7, 'completed', $8)
-	`, saleID, bizID, branchID, userID, receiptNumber, calculatedSubtotal, totalAmount, req.Notes)
+		subtotal, discount_amount, tax_amount, total_amount, status, notes, shift_id, customer_id, loyalty_points_earned
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'completed', $10, $11, $12, $13)
+	`, saleID, bizID, branchID, userID, receiptNumber, calculatedSubtotal, discountAmount, totalAmount, req.Notes, shiftID, req.CustomerID, loyaltyPoints)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to record sale: " + err.Error(),
 		})
+	}
+	if req.CustomerID != nil && loyaltyPoints > 0 {
+		_, err = tx.Exec(c.Context(), `UPDATE customers SET points_balance=points_balance+$1,updated_at=NOW() WHERE id=$2`, loyaltyPoints, *req.CustomerID)
+		if err != nil { return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal memperbarui poin pelanggan"}) }
 	}
 
 	// Insert Sale Lines & Auditable Inventory Movements

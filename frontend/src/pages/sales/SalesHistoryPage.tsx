@@ -30,6 +30,10 @@ export const SalesHistoryPage: React.FC = () => {
   const [voidTarget, setVoidTarget] = useState<SaleSummary | null>(null);
   const [voidLoading, setVoidLoading] = useState(false);
   const [voidError, setVoidError] = useState<string | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+  const [returnReason, setReturnReason] = useState('');
+  const [returnQty, setReturnQty] = useState<Record<string, number>>({});
+  const [returnSaving, setReturnSaving] = useState(false);
 
   const canVoid = user?.role === 'owner' || user?.role === 'branch_manager';
 
@@ -56,6 +60,7 @@ export const SalesHistoryPage: React.FC = () => {
       if (e.key === 'Escape') {
         setSelectedSale(null);
         setVoidTarget(null);
+        setRefundReason('');
       }
     };
     window.addEventListener('keydown', handleEsc);
@@ -81,18 +86,27 @@ export const SalesHistoryPage: React.FC = () => {
     try {
       const res = await apiRequest<SaleDetail>(`/sales/${id}`);
       setSelectedSale(res);
+      setReturnQty(Object.fromEntries((res.lines || []).map((line) => [line.sale_line_id || line.product_id, 0])));
     } catch (e) {
       console.error(e);
     }
   };
+
+  const submitPartialReturn = async () => { if (!selectedSale || !returnReason.trim()) return; const items = selectedSale.lines.map((line) => ({ sale_line_id: line.sale_line_id, quantity: returnQty[line.sale_line_id || line.product_id] || 0 })).filter((item) => item.sale_line_id && item.quantity > 0); if (!items.length) return; setReturnSaving(true); try { await apiRequest(`/sales/${selectedSale.id}/return`, { method: 'POST', body: JSON.stringify({ reason: returnReason.trim(), items }) }); setSelectedSale(null); setReturnReason(''); loadSales(); } catch (err: any) { setVoidError(err?.message || 'Gagal memproses retur.'); } finally { setReturnSaving(false); } };
 
   const executeVoid = async () => {
     if (!voidTarget) return;
     setVoidLoading(true);
     setVoidError(null);
     try {
-      await apiRequest(`/sales/${voidTarget.id}/void`, { method: 'POST' });
+      if (!refundReason.trim()) {
+        setVoidError('Alasan refund wajib diisi.');
+        setVoidLoading(false);
+        return;
+      }
+      await apiRequest(`/sales/${voidTarget.id}/refund`, { method: 'POST', body: JSON.stringify({ reason: refundReason.trim() }) });
       setVoidTarget(null);
+      setRefundReason('');
       loadSales();
       if (selectedSale?.id === voidTarget.id) setSelectedSale(null);
     } catch (err: any) {
@@ -252,7 +266,7 @@ export const SalesHistoryPage: React.FC = () => {
                       className="min-h-[44px] px-4 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                     >
                       <Ban className="w-4 h-4" aria-hidden="true" />
-                      <span>Void</span>
+                      <span>Refund</span>
                     </button>
                   )}
                 </div>
@@ -351,6 +365,7 @@ export const SalesHistoryPage: React.FC = () => {
                               onClick={() => {
                                 setVoidTarget(s);
                                 setVoidError(null);
+                                setRefundReason('');
                               }}
                               aria-label={`Batalkan transaksi ${s.receipt_number}`}
                               className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
@@ -461,6 +476,14 @@ export const SalesHistoryPage: React.FC = () => {
             </div>
 
             <div className="p-4 border-t border-[var(--line)] flex gap-2">
+              {canVoid && selectedSale.status === 'completed' && (
+                <div className="w-full space-y-2 border-b border-[var(--line)] pb-3 mb-1">
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">Retur sebagian</p>
+                  {selectedSale.lines.map((line) => <div key={line.sale_line_id || line.product_id} className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{line.product_name} (maks. {line.quantity})</span><input type="number" min="0" max={line.quantity} value={returnQty[line.sale_line_id || line.product_id] || 0} onChange={(e) => setReturnQty({ ...returnQty, [line.sale_line_id || line.product_id]: Math.min(line.quantity, Number(e.target.value)) })} className="input-field w-20 text-xs" /></div>)}
+                  <input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} className="input-field w-full text-xs" placeholder="Alasan retur" />
+                  <button type="button" disabled={returnSaving} onClick={submitPartialReturn} className="btn-secondary w-full text-xs">{returnSaving ? 'Memproses...' : 'Proses Retur Terpilih'}</button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -493,13 +516,15 @@ export const SalesHistoryPage: React.FC = () => {
               </div>
               <div>
                 <h2 id="void-modal-title" className="text-base font-bold text-[var(--text-primary)]">
-                  Batalkan Transaksi?
+                  Proses Refund?
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
                   Struk <strong className="font-mono">{voidTarget.receipt_number}</strong> senilai{' '}
-                  <strong className="font-mono">{formatIDR(voidTarget.total_amount)}</strong> akan dibatalkan dan stok
+                  <strong className="font-mono">{formatIDR(voidTarget.total_amount)}</strong> akan direfund dan stok
                   produk dikembalikan.
                 </p>
+                <label htmlFor="refund-reason" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">Alasan refund</label>
+                <textarea id="refund-reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} rows={3} className="input-field w-full text-sm" placeholder="Contoh: barang rusak atau pesanan dibatalkan" />
               </div>
             </div>
 
@@ -522,7 +547,7 @@ export const SalesHistoryPage: React.FC = () => {
                 onClick={executeVoid}
                 className="min-h-[44px] flex-1 rounded-lg bg-[var(--danger)] text-white font-semibold text-xs px-4"
               >
-                {voidLoading ? 'Membatalkan...' : 'Ya, Batalkan (Void)'}
+                {voidLoading ? 'Memproses...' : 'Ya, Proses Refund'}
               </button>
             </div>
           </div>

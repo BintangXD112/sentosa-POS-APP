@@ -62,6 +62,7 @@ export interface CartItem {
 }
 
 export interface ReceiptLine {
+  sale_line_id?: string;
   product_id: string;
   product_name: string;
   unit_price: number;

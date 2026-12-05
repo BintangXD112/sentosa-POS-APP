@@ -11,6 +11,7 @@ export const ReportsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<'today' | '7days' | '30days'>('today');
+  const [profitLoss, setProfitLoss] = useState<{ revenue: number; discount: number; cogs: number; gross_profit: number; gross_margin_percent: number } | null>(null);
 
   const loadReports = useCallback(async () => {
     if (!currentBranch) return;
@@ -27,6 +28,8 @@ export const ReportsPage: React.FC = () => {
 
       const res = await apiRequest<ReportData>(`/reports/summary?start_date=${startStr}&end_date=${endStr}`);
       setData(res);
+      const pl = await apiRequest<typeof profitLoss>(`/reports/profit-loss?start_date=${startStr}&end_date=${endStr}`);
+      setProfitLoss(pl);
     } catch (e: any) {
       setError(e?.message || 'Gagal memuat laporan penjualan.');
     } finally {
@@ -162,6 +165,13 @@ export const ReportsPage: React.FC = () => {
             {loading ? '...' : formatIDR(summary.non_cash_sales)}
           </p>
         </div>
+      </section>
+
+      <section className="surface-card rounded-xl p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">HPP</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">{formatIDR(profitLoss?.cogs || 0)}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Diskon</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">{formatIDR(profitLoss?.discount || 0)}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Laba Kotor</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--accent-text)]">{formatIDR(profitLoss?.gross_profit || 0)}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margin Kotor</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">{(profitLoss?.gross_margin_percent || 0).toFixed(1)}%</p></div>
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">

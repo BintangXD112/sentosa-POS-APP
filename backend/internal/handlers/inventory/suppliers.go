@@ -54,6 +54,40 @@ type RestockRequest struct {
 	Notes       string             `json:"notes"`
 }
 
+type PurchaseOrderLineInput struct { ProductID uuid.UUID `json:"product_id"`; Quantity int `json:"quantity"` }
+type PurchaseOrderInput struct { BranchID uuid.UUID `json:"branch_id"`; SupplierID *uuid.UUID `json:"supplier_id"`; OrderNumber string `json:"order_number"`; Notes string `json:"notes"`; Items []PurchaseOrderLineInput `json:"items"` }
+
+func ListPurchaseOrders(c *fiber.Ctx) error {
+	bizID := c.Locals("business_id").(uuid.UUID)
+	rows, err := database.Pool.Query(c.Context(), `SELECT po.id,po.order_number,po.status,COALESCE(s.name,''),po.created_at,COUNT(pol.id),COALESCE(SUM(pol.quantity),0) FROM purchase_orders po LEFT JOIN suppliers s ON s.id=po.supplier_id LEFT JOIN purchase_order_lines pol ON pol.purchase_order_id=po.id WHERE po.business_id=$1 GROUP BY po.id,s.name ORDER BY po.created_at DESC LIMIT 100`, bizID)
+	if err != nil { return c.Status(500).JSON(fiber.Map{"error":"Gagal mengambil purchase order: "+err.Error()}) }; defer rows.Close()
+	type item struct { ID uuid.UUID `json:"id"`; OrderNumber string `json:"order_number"`; Status string `json:"status"`; Supplier string `json:"supplier_name"`; CreatedAt time.Time `json:"created_at"`; LineCount int `json:"line_count"`; TotalQuantity int `json:"total_quantity"` }
+	items:=[]item{}; for rows.Next(){var x item; if err:=rows.Scan(&x.ID,&x.OrderNumber,&x.Status,&x.Supplier,&x.CreatedAt,&x.LineCount,&x.TotalQuantity); err==nil {items=append(items,x)}}; return c.JSON(fiber.Map{"purchase_orders":items})
+}
+
+func CreatePurchaseOrder(c *fiber.Ctx) error {
+	bizID:=c.Locals("business_id").(uuid.UUID); userID:=c.Locals("user_id").(uuid.UUID); var req PurchaseOrderInput
+	if err:=c.BodyParser(&req); err!=nil || req.BranchID==uuid.Nil || len(req.Items)==0 { return c.Status(400).JSON(fiber.Map{"error":"Cabang dan minimal satu barang wajib diisi"}) }
+	if strings.TrimSpace(req.OrderNumber)=="" { req.OrderNumber=fmt.Sprintf("PO-%d",time.Now().Unix()) }
+	tx,err:=database.Pool.Begin(c.Context()); if err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal memulai transaksi"})}; defer tx.Rollback(c.Context())
+	id:=uuid.New(); if _,err=tx.Exec(c.Context(),`INSERT INTO purchase_orders(id,business_id,branch_id,supplier_id,order_number,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,id,bizID,req.BranchID,req.SupplierID,req.OrderNumber,strings.TrimSpace(req.Notes),userID); err!=nil{return c.Status(409).JSON(fiber.Map{"error":"Nomor purchase order sudah digunakan atau data supplier tidak valid"})}
+	for _,line:=range req.Items { if line.ProductID==uuid.Nil || line.Quantity<=0{return c.Status(400).JSON(fiber.Map{"error":"Item purchase order tidak valid"})}; if _,err=tx.Exec(c.Context(),`INSERT INTO purchase_order_lines(purchase_order_id,product_id,quantity) SELECT $1,id,$3 FROM products WHERE id=$2 AND business_id=$4`,id,line.ProductID,line.Quantity,bizID); err!=nil{return c.Status(400).JSON(fiber.Map{"error":"Produk purchase order tidak valid"})} }
+	if err=tx.Commit(c.Context()); err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal menyimpan purchase order"})}; database.LogAudit(c.Context(),bizID,&userID,"purchase_order.create","purchase_order",id.String(),map[string]interface{}{"order_number":req.OrderNumber},c.IP(),c.Get("User-Agent")); return c.Status(201).JSON(fiber.Map{"id":id,"order_number":req.OrderNumber,"status":"draft"})
+}
+
+func updatePurchaseOrderStatus(c *fiber.Ctx, status string) error { bizID:=c.Locals("business_id").(uuid.UUID); userID:=c.Locals("user_id").(uuid.UUID); id,err:=uuid.Parse(c.Params("id")); if err!=nil{return c.Status(400).JSON(fiber.Map{"error":"ID purchase order tidak valid"})}; res,err:=database.Pool.Exec(c.Context(),`UPDATE purchase_orders SET status=$1,approved_by=CASE WHEN $1='approved' THEN $2 ELSE approved_by END,approved_at=CASE WHEN $1='approved' THEN NOW() ELSE approved_at END WHERE id=$3 AND business_id=$4 AND status=CASE WHEN $1='approved' THEN 'draft' ELSE 'approved' END`,status,userID,id,bizID); if err!=nil||res.RowsAffected()==0{return c.Status(400).JSON(fiber.Map{"error":"Purchase order tidak ditemukan atau status tidak sesuai"})}; database.LogAudit(c.Context(),bizID,&userID,"purchase_order."+status,"purchase_order",id.String(),nil,c.IP(),c.Get("User-Agent")); return c.JSON(fiber.Map{"message":"Status purchase order diperbarui","status":status}) }
+func ApprovePurchaseOrder(c *fiber.Ctx) error { return updatePurchaseOrderStatus(c,"approved") }
+
+func ReceivePurchaseOrder(c *fiber.Ctx) error {
+	bizID:=c.Locals("business_id").(uuid.UUID); userID:=c.Locals("user_id").(uuid.UUID); id,err:=uuid.Parse(c.Params("id")); if err!=nil{return c.Status(400).JSON(fiber.Map{"error":"ID purchase order tidak valid"})}
+	var req struct{ BranchID uuid.UUID `json:"branch_id"` }; if err=c.BodyParser(&req); err!=nil{return c.Status(400).JSON(fiber.Map{"error":"Payload tidak valid"})}
+	var branchID uuid.UUID; if req.BranchID!=uuid.Nil{branchID=req.BranchID}; tx,err:=database.Pool.Begin(c.Context()); if err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal memulai transaksi"})}; defer tx.Rollback(c.Context())
+	var orderNo string; if err=tx.QueryRow(c.Context(),`UPDATE purchase_orders SET status='received',received_by=$1,received_at=NOW() WHERE id=$2 AND business_id=$3 AND status='approved' RETURNING order_number,branch_id`,userID,id,bizID).Scan(&orderNo,&branchID); err!=nil{return c.Status(400).JSON(fiber.Map{"error":"Purchase order harus berstatus approved"})}
+	rows,err:=tx.Query(c.Context(),`SELECT product_id,quantity FROM purchase_order_lines WHERE purchase_order_id=$1`,id); if err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal membaca item purchase order"})}; type line struct{p uuid.UUID;q int}; lines:=[]line{}; for rows.Next(){var x line; _=rows.Scan(&x.p,&x.q); lines=append(lines,x)}; rows.Close()
+	for _,x:=range lines { var stock int; err=tx.QueryRow(c.Context(),`SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2 FOR UPDATE`,branchID,x.p).Scan(&stock); if err!=nil {_,err=tx.Exec(c.Context(),`INSERT INTO branch_inventory(business_id,branch_id,product_id,stock_quantity) VALUES($1,$2,$3,$4)`,bizID,branchID,x.p,x.q)} else {_,err=tx.Exec(c.Context(),`UPDATE branch_inventory SET stock_quantity=stock_quantity+$1,updated_at=NOW() WHERE branch_id=$2 AND product_id=$3`,x.q,branchID,x.p)}; if err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal memperbarui stok"})}; _,err=tx.Exec(c.Context(),`INSERT INTO inventory_movements(business_id,branch_id,product_id,movement_type,quantity,balance_after,reference_id,notes,user_id) SELECT $1,$2,$3,'receiving',$4,stock_quantity,$5,$6,$7 FROM branch_inventory WHERE branch_id=$2 AND product_id=$3`,bizID,branchID,x.p,x.q,orderNo,"Penerimaan "+orderNo,userID); if err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal mencatat penerimaan"})} }
+	if err=tx.Commit(c.Context()); err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal menyelesaikan penerimaan"})}; return c.JSON(fiber.Map{"message":"Purchase order diterima","order_number":orderNo})
+}
+
 // GetSuppliers — List all suppliers for this business
 func GetSuppliers(c *fiber.Ctx) error {
 	bizID := c.Locals("business_id").(uuid.UUID)

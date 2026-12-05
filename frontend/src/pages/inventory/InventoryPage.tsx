@@ -8,6 +8,7 @@ import {
   Search,
   FileDown,
   Plus,
+  Send,
   ChevronLeft,
   ChevronRight,
   AlertCircle,
@@ -65,7 +66,7 @@ const emptyForm = (): ProductFormState => ({
 
 export const InventoryPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'stocks' | 'movements'>('stocks');
+  const [activeTab, setActiveTab] = useState<'stocks' | 'movements' | 'transfers' | 'stocktakes'>('stocks');
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [loading, setLoading] = useState(false);
@@ -94,6 +95,15 @@ export const InventoryPage: React.FC = () => {
   const [productFormLoading, setProductFormLoading] = useState(false);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [units, setUnits] = useState<UnitItem[]>([]);
+  const [transfers, setTransfers] = useState<Array<{ id: string; status: string; from_branch: string; to_branch: string; notes: string; total_quantity: number }>>([]);
+  const [transferModal, setTransferModal] = useState(false);
+  const [transferTo, setTransferTo] = useState('');
+  const [transferItems, setTransferItems] = useState<Array<{ productId: string; quantity: number }>>([]);
+  const [transferSaving, setTransferSaving] = useState(false);
+  const [stocktakes, setStocktakes] = useState<Array<{ id: string; status: string; notes: string; line_count: number }>>([]);
+  const [stocktakeModal, setStocktakeModal] = useState(false);
+  const [stocktakeItems, setStocktakeItems] = useState<Array<{ productId: string; counted: number }>>([]);
+  const [stocktakeSaving, setStocktakeSaving] = useState(false);
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -101,6 +111,8 @@ export const InventoryPage: React.FC = () => {
         setAdjustingItem(null);
         setShowProductModal(false);
         setDeleteConfirmProduct(null);
+        setTransferModal(false);
+        setStocktakeModal(false);
       }
     };
     window.addEventListener('keydown', handleEsc);
@@ -135,10 +147,26 @@ export const InventoryPage: React.FC = () => {
     }
   }, [currentBranch]);
 
+  const loadTransfers = useCallback(async () => {
+    try { const res = await apiRequest<{ transfers: typeof transfers }>('/stock-transfers'); setTransfers(res.transfers || []); }
+    catch (e: any) { setLoadError(e?.message || 'Gagal memuat transfer stok.'); }
+  }, []);
+
+  const loadStocktakes = useCallback(async () => { try { const res = await apiRequest<{ stock_opnames: typeof stocktakes }>('/stock-opnames'); setStocktakes(res.stock_opnames || []); } catch (e: any) { setLoadError(e?.message || 'Gagal memuat stock opname.'); } }, []);
+
   useEffect(() => {
     if (activeTab === 'stocks') loadStock();
-    else loadMovements();
-  }, [activeTab, loadStock, loadMovements]);
+    else if (activeTab === 'movements') loadMovements();
+    else if (activeTab === 'transfers') loadTransfers();
+    else loadStocktakes();
+  }, [activeTab, loadStock, loadMovements, loadTransfers, loadStocktakes]);
+
+  const openTransfer = () => { setTransferTo(user?.branches?.find((b) => b.id !== currentBranch?.id)?.id || ''); setTransferItems([{ productId: inventory[0]?.product_id || '', quantity: 1 }]); setTransferModal(true); };
+  const saveTransfer = async (e: React.FormEvent) => { e.preventDefault(); if (!transferTo || transferItems.some((x) => !x.productId || x.quantity < 1)) return; setTransferSaving(true); try { await apiRequest('/stock-transfers', { method: 'POST', body: JSON.stringify({ to_branch_id: transferTo, items: transferItems }) }); setTransferModal(false); loadTransfers(); } catch (err: any) { setLoadError(err?.message || 'Gagal membuat transfer stok.'); } finally { setTransferSaving(false); } };
+  const updateTransfer = async (id: string, action: 'dispatch' | 'receive') => { try { await apiRequest(`/stock-transfers/${id}/${action}`, { method: 'POST' }); loadTransfers(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal memperbarui transfer stok.'); } };
+  const openStocktake = () => { setStocktakeItems(inventory.map((x) => ({ productId: x.product_id, counted: x.stock_quantity }))); setStocktakeModal(true); };
+  const saveStocktake = async (e: React.FormEvent) => { e.preventDefault(); setStocktakeSaving(true); try { await apiRequest('/stock-opnames', { method: 'POST', body: JSON.stringify({ items: stocktakeItems.map((x) => ({ product_id: x.productId, counted_quantity: x.counted })) }) }); setStocktakeModal(false); loadStocktakes(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyimpan stock opname.'); } finally { setStocktakeSaving(false); } };
+  const approveStocktake = async (id: string) => { try { await apiRequest(`/stock-opnames/${id}/approve`, { method: 'POST' }); loadStocktakes(); loadStock(); } catch (err: any) { setLoadError(err?.message || 'Gagal menyetujui stock opname.'); } };
 
   const loadCatalogMeta = async () => {
     try {
@@ -320,6 +348,12 @@ export const InventoryPage: React.FC = () => {
             <FileDown className="w-4 h-4" aria-hidden="true" />
             <span>Ekspor PDF</span>
           </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'transfers'} onClick={() => { setActiveTab('transfers'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'transfers' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
+            <Send className="w-4 h-4" aria-hidden="true" /><span>Transfer Stok</span>
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'stocktakes'} onClick={() => { setActiveTab('stocktakes'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'stocktakes' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
+            <Edit3 className="w-4 h-4" aria-hidden="true" /><span>Stock Opname</span>
+          </button>
 
           {canManageProducts && (
             <button
@@ -405,7 +439,7 @@ export const InventoryPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={activeTab === 'stocks' ? loadStock : loadMovements}
+            onClick={activeTab === 'stocks' ? loadStock : activeTab === 'movements' ? loadMovements : activeTab === 'transfers' ? loadTransfers : loadStocktakes}
             className="btn-secondary px-3 text-xs flex items-center gap-1.5"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -414,6 +448,14 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
+      {activeTab === 'stocktakes' ? (
+        <div className="surface-card rounded-xl overflow-hidden"><div className="p-4 border-b border-[var(--line)] flex items-center justify-between"><div><h2 className="font-semibold text-[var(--text-primary)]">Stock Opname</h2><p className="text-xs text-[var(--text-muted)] mt-1">Catat hitung fisik dan ajukan penyesuaian stok.</p></div><button type="button" onClick={openStocktake} className="btn-primary text-xs">Mulai Opname</button></div><div className="divide-y divide-[var(--line)]">{stocktakes.length === 0 ? <p className="p-8 text-center text-sm text-[var(--text-muted)]">Belum ada stock opname.</p> : stocktakes.map((s) => <div key={s.id} className="p-4 flex items-center justify-between gap-3"><div><p className="font-mono text-sm text-[var(--text-primary)]">{s.id.slice(0, 8)}</p><p className="text-xs text-[var(--text-secondary)]">{s.line_count} produk · {s.status}</p></div>{s.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => approveStocktake(s.id)} className="btn-primary text-xs">Setujui</button>}</div>)}</div></div>
+      ) : activeTab === 'transfers' ? (
+        <div className="surface-card rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-[var(--line)] flex items-center justify-between"><div><h2 className="font-semibold text-[var(--text-primary)]">Transfer Stok</h2><p className="text-xs text-[var(--text-muted)] mt-1">Kirim stok ke cabang lain dan konfirmasi penerimaan.</p></div><button type="button" onClick={openTransfer} className="btn-primary text-xs">Buat Transfer</button></div>
+          <div className="divide-y divide-[var(--line)]">{transfers.length === 0 ? <p className="p-8 text-center text-sm text-[var(--text-muted)]">Belum ada transfer stok.</p> : transfers.map((t) => <div key={t.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="text-sm font-semibold text-[var(--text-primary)]">{t.from_branch} → {t.to_branch}</p><p className="text-xs text-[var(--text-secondary)]">{t.total_quantity} unit · {t.status}</p></div><div className="flex gap-2">{t.status === 'draft' && <button type="button" onClick={() => updateTransfer(t.id, 'dispatch')} className="btn-secondary text-xs">Kirim</button>}{t.status === 'dispatched' && <button type="button" onClick={() => updateTransfer(t.id, 'receive')} className="btn-primary text-xs">Terima</button>}</div></div>)}</div>
+        </div>
+      ) : <>
       {/* Mobile Card List */}
       <div className="md:hidden space-y-3">
         {loading ? (
@@ -805,6 +847,16 @@ export const InventoryPage: React.FC = () => {
       )}
 
       {/* Add/Edit Product Modal */}
+      </>}
+
+      {stocktakeModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 p-4 flex items-center justify-center" role="dialog" aria-modal="true"><form onSubmit={saveStocktake} className="surface-card rounded-xl w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto"><div className="flex items-center justify-between"><h2 className="font-bold text-[var(--text-primary)]">Hitung Fisik Stok</h2><button type="button" onClick={() => setStocktakeModal(false)} className="w-10 h-10"><X className="w-4 h-4 mx-auto" /></button></div>{stocktakeItems.map((item, i) => { const product = inventory.find((x) => x.product_id === item.productId); return <div key={item.productId} className="flex items-center gap-3"><span className="flex-1 text-xs text-[var(--text-primary)]">{product?.product_name || item.productId}<br /><span className="text-[var(--text-muted)]">Sistem: {product?.stock_quantity ?? 0}</span></span><input type="number" min="0" value={item.counted} onChange={(e) => setStocktakeItems(stocktakeItems.map((x, j) => j === i ? { ...x, counted: Number(e.target.value) } : x))} className="input-field w-24 text-sm" /></div>; })}<div className="flex gap-2"><button type="button" onClick={() => setStocktakeModal(false)} className="btn-secondary flex-1 text-xs">Batal</button><button type="submit" disabled={stocktakeSaving} className="btn-primary flex-1 text-xs">{stocktakeSaving ? 'Menyimpan...' : 'Simpan Draft'}</button></div></form></div>
+      )}
+
+      {transferModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 p-4 flex items-center justify-center" role="dialog" aria-modal="true"><form onSubmit={saveTransfer} className="surface-card rounded-xl w-full max-w-lg p-5 space-y-4"><div className="flex items-center justify-between"><h2 className="font-bold text-[var(--text-primary)]">Buat Transfer Stok</h2><button type="button" onClick={() => setTransferModal(false)} className="w-10 h-10"><X className="w-4 h-4 mx-auto" /></button></div><select value={transferTo} onChange={(e) => setTransferTo(e.target.value)} className="input-field w-full text-sm"><option value="">Pilih cabang tujuan</option>{user?.branches?.filter((b) => b.id !== currentBranch?.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>{transferItems.map((item, i) => <div key={i} className="flex gap-2"><select value={item.productId} onChange={(e) => setTransferItems(transferItems.map((x, j) => j === i ? { ...x, productId: e.target.value } : x))} className="input-field flex-1 text-sm"><option value="">Pilih produk</option>{inventory.map((p) => <option key={p.product_id} value={p.product_id}>{p.product_name} (stok {p.stock_quantity})</option>)}</select><input type="number" min="1" value={item.quantity} onChange={(e) => setTransferItems(transferItems.map((x, j) => j === i ? { ...x, quantity: Number(e.target.value) } : x))} className="input-field w-24 text-sm" /></div>)}<button type="button" onClick={() => setTransferItems([...transferItems, { productId: '', quantity: 1 }])} className="text-xs text-[var(--accent-text)]">+ Tambah baris</button><div className="flex gap-2"><button type="button" onClick={() => setTransferModal(false)} className="btn-secondary flex-1 text-xs">Batal</button><button type="submit" disabled={transferSaving} className="btn-primary flex-1 text-xs">{transferSaving ? 'Menyimpan...' : 'Simpan Transfer'}</button></div></form></div>
+      )}
+
       {showProductModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"

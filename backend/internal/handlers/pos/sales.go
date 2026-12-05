@@ -3,6 +3,7 @@ package pos
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -142,7 +143,7 @@ func GetSaleByID(c *fiber.Ctx) error {
 
 	// Fetch lines
 	lineRows, err := database.Pool.Query(c.Context(), `
-		SELECT product_id, product_name, unit_price, quantity, subtotal
+		SELECT id, product_id, product_name, unit_price, quantity, subtotal
 		FROM sale_lines
 		WHERE sale_id = $1
 		ORDER BY id ASC
@@ -151,7 +152,7 @@ func GetSaleByID(c *fiber.Ctx) error {
 		defer lineRows.Close()
 		for lineRows.Next() {
 			var line CheckoutReceiptLine
-			if err := lineRows.Scan(&line.ProductID, &line.ProductName, &line.UnitPrice, &line.Quantity, &line.Subtotal); err == nil {
+			if err := lineRows.Scan(&line.SaleLineID, &line.ProductID, &line.ProductName, &line.UnitPrice, &line.Quantity, &line.Subtotal); err == nil {
 				detail.Lines = append(detail.Lines, line)
 			}
 		}
@@ -183,6 +184,10 @@ func VoidSale(c *fiber.Ctx) error {
 	var branchID uuid.UUID
 	var status string
 	var receiptNumber string
+	var refundReason string
+	var refundReq struct { Reason string `json:"reason"` }
+	_ = c.BodyParser(&refundReq)
+	refundReason = strings.TrimSpace(refundReq.Reason)
 	err = tx.QueryRow(c.Context(), `
 		SELECT branch_id, status, receipt_number 
 		FROM sales 
@@ -199,7 +204,7 @@ func VoidSale(c *fiber.Ctx) error {
 	}
 
 	// Mark sale as voided
-	_, err = tx.Exec(c.Context(), "UPDATE sales SET status = 'voided' WHERE id = $1", saleID)
+	_, err = tx.Exec(c.Context(), "UPDATE sales SET status = 'voided', refund_reason = NULLIF($2, ''), refunded_at = NOW() WHERE id = $1", saleID, refundReason)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to void sale"})
 	}
@@ -254,4 +259,22 @@ func VoidSale(c *fiber.Ctx) error {
 		"sale_id":        saleID,
 		"receipt_number": receiptNumber,
 	})
+}
+
+// RefundSale is the explicit refund endpoint. It shares the transactional
+// inventory restoration and audit behavior of voiding, while requiring a reason.
+func RefundSale(c *fiber.Ctx) error {
+	var req struct { Reason string `json:"reason"` }
+	if err := c.BodyParser(&req); err != nil || strings.TrimSpace(req.Reason) == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Alasan refund wajib diisi"})
+	}
+	return VoidSale(c)
+}
+
+func ReturnSaleItems(c *fiber.Ctx) error {
+	biz:=c.Locals("business_id").(uuid.UUID); user:=c.Locals("user_id").(uuid.UUID); branch:=c.Locals("branch_id").(uuid.UUID); saleID,err:=uuid.Parse(c.Params("id"));if err!=nil{return c.Status(400).JSON(fiber.Map{"error":"ID transaksi tidak valid"})}
+	var req struct{Reason string `json:"reason"`;Items []struct{SaleLineID uuid.UUID `json:"sale_line_id"`;Quantity int `json:"quantity"`} `json:"items"`};if err=c.BodyParser(&req);err!=nil||strings.TrimSpace(req.Reason)==""||len(req.Items)==0{return c.Status(400).JSON(fiber.Map{"error":"Alasan dan minimal satu item retur wajib diisi"})}
+	tx,err:=database.Pool.Begin(c.Context());if err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal memulai retur"})};defer tx.Rollback(c.Context());var status string;var receipt string;if err=tx.QueryRow(c.Context(),`SELECT status,receipt_number FROM sales WHERE id=$1 AND business_id=$2 AND branch_id=$3 FOR UPDATE`,saleID,biz,branch).Scan(&status,&receipt);err!=nil||status!="completed"{return c.Status(400).JSON(fiber.Map{"error":"Transaksi tidak ditemukan atau sudah tidak dapat diretur"})};rid:=uuid.New();if _,err=tx.Exec(c.Context(),`INSERT INTO sale_returns(id,business_id,sale_id,reason,created_by) VALUES($1,$2,$3,$4,$5)`,rid,biz,saleID,strings.TrimSpace(req.Reason),user);err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal mencatat retur"})};var total int64
+	for _,item:=range req.Items{if item.Quantity<=0{return c.Status(400).JSON(fiber.Map{"error":"Quantity retur harus lebih dari 0"})};var product uuid.UUID;var unit int64;var sold int;var returned int;err=tx.QueryRow(c.Context(),`SELECT sl.product_id,sl.unit_price,sl.quantity,COALESCE((SELECT SUM(srl.quantity) FROM sale_return_lines srl WHERE srl.sale_line_id=sl.id),0) FROM sale_lines sl WHERE sl.id=$1 AND sl.sale_id=$2`,item.SaleLineID,saleID).Scan(&product,&unit,&sold,&returned);if err!=nil||item.Quantity+returned>sold{return c.Status(400).JSON(fiber.Map{"error":"Quantity retur melebihi quantity terjual"})};amount:=unit*int64(item.Quantity);total+=amount;if _,err=tx.Exec(c.Context(),`INSERT INTO sale_return_lines(id,return_id,sale_line_id,product_id,quantity,amount) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5)`,rid,item.SaleLineID,product,item.Quantity,amount);err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal menyimpan item retur"})};var stock int;if err=tx.QueryRow(c.Context(),`UPDATE branch_inventory SET stock_quantity=stock_quantity+$1,updated_at=NOW() WHERE branch_id=$2 AND product_id=$3 RETURNING stock_quantity`,item.Quantity,branch,product).Scan(&stock);err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal mengembalikan stok"})};if _,err=tx.Exec(c.Context(),`INSERT INTO inventory_movements(business_id,branch_id,product_id,movement_type,quantity,balance_after,reference_id,notes,user_id) VALUES($1,$2,$3,'adjustment',$4,$5,$6,$7,$8)`,biz,branch,product,item.Quantity,stock,rid.String(),"Retur sebagian "+receipt,user);err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal mencatat mutasi retur"})}}
+	if err=tx.Commit(c.Context());err!=nil{return c.Status(500).JSON(fiber.Map{"error":"Gagal menyelesaikan retur"})};database.LogAudit(c.Context(),biz,&user,"sales.return","sale",saleID.String(),map[string]interface{}{"return_id":rid.String(),"amount":total,"reason":req.Reason},c.IP(),c.Get("User-Agent"));return c.Status(201).JSON(fiber.Map{"message":"Retur item berhasil diproses","return_id":rid,"refund_amount":total})
 }

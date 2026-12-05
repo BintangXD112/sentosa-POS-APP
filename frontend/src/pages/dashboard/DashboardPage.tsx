@@ -43,6 +43,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
   const [report, setReport] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<{ low_stock: Array<{ product_id: string; product_name: string; stock: number; minimum: number }>; pending: { purchase_orders: number; incoming_transfers: number; stock_opnames: number } } | null>(null);
 
   const selectedDays = ranges.find((range) => range.label === selectedRange)?.days ?? 7;
 
@@ -53,6 +54,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
     setLoading(true);
     setError(null);
     try {
+      apiRequest<typeof notifications>('/notifications').then((res) => setNotifications(res)).catch(() => undefined);
       const end = new Date();
       const start = new Date(end);
       start.setDate(start.getDate() - (selectedDays - 1));
@@ -215,6 +217,13 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
           })}
         </div>
       </header>
+
+      {notifications && (notifications.low_stock.length > 0 || Object.values(notifications.pending).some((value) => value > 0)) && (
+        <section className="surface-card rounded-xl p-4 border-l-4 border-[var(--warning)]">
+          <div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Perlu perhatian</h2><p className="text-xs text-[var(--text-secondary)] mt-1">{notifications.low_stock.length} produk stok rendah · {notifications.pending.purchase_orders + notifications.pending.incoming_transfers + notifications.pending.stock_opnames} approval/aktivitas pending</p></div><button type="button" onClick={() => onNavigate('inventory')} className="btn-secondary text-xs">Buka Inventaris</button></div>
+          {notifications.low_stock.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{notifications.low_stock.slice(0, 5).map((item) => <span key={item.product_id} className="text-xs px-2.5 py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)]">{item.product_name}: {item.stock}</span>)}</div>}
+        </section>
+      )}
 
       {/* Error State (R-27) */}
       {error && (

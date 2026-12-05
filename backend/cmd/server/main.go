@@ -123,6 +123,10 @@ func main() {
 
 	// Business & Store Settings
 	protected.Get("/business", businessHandler.GetBusiness)
+	protected.Get("/customers", businessHandler.ListCustomers)
+	protected.Post("/customers", businessHandler.CreateCustomer)
+	protected.Get("/promotions", middleware.RequireRoles("owner", "branch_manager"), businessHandler.ListPromotions)
+	protected.Post("/promotions", middleware.RequireRoles("owner", "branch_manager"), businessHandler.CreatePromotion)
 	protected.Put("/business", middleware.RequireRoles("owner"), businessHandler.UpdateBusiness)
 	protected.Put("/business/two-factor", middleware.RequireRoles("owner"), businessHandler.UpdateTwoFactorSetting)
 	protected.Post("/branches", middleware.RequireRoles("owner"), businessHandler.CreateBranch)
@@ -143,9 +147,17 @@ func main() {
 	protected.Put("/suppliers/:id", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.UpdateSupplier)
 	protected.Delete("/suppliers/:id", middleware.RequireRoles("owner", "branch_manager"), inventoryHandler.DeleteSupplier)
 	protected.Post("/suppliers/restock", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.RestockFromSupplier)
+	protected.Get("/purchase-orders", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.ListPurchaseOrders)
+	protected.Post("/purchase-orders", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.CreatePurchaseOrder)
+	protected.Post("/purchase-orders/:id/approve", middleware.RequireRoles("owner", "branch_manager"), inventoryHandler.ApprovePurchaseOrder)
+	protected.Post("/purchase-orders/:id/receive", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.ReceivePurchaseOrder)
 
 	// Branch-scoped routes
 	branchScoped := protected.Group("", middleware.ValidateBranchAccess())
+	branchScoped.Get("/shifts/current", posHandler.GetCurrentShift)
+	branchScoped.Get("/shifts", middleware.RequireRoles("owner", "branch_manager", "cashier"), posHandler.ListShifts)
+	branchScoped.Post("/shifts/open", middleware.RequireRoles("owner", "branch_manager", "cashier"), posHandler.OpenShift)
+	branchScoped.Post("/shifts/close", middleware.RequireRoles("owner", "branch_manager", "cashier"), posHandler.CloseShift)
 
 	// Catalog & Products
 	branchScoped.Get("/products", inventoryHandler.GetProducts)
@@ -162,14 +174,25 @@ func main() {
 	branchScoped.Get("/sales", posHandler.GetSales)
 	branchScoped.Get("/sales/:id", posHandler.GetSaleByID)
 	branchScoped.Post("/sales/:id/void", middleware.RequireRoles("owner", "branch_manager"), posHandler.VoidSale)
+	branchScoped.Post("/sales/:id/refund", middleware.RequireRoles("owner", "branch_manager"), posHandler.RefundSale)
+	branchScoped.Post("/sales/:id/return", middleware.RequireRoles("owner", "branch_manager"), posHandler.ReturnSaleItems)
 
 	// Inventory
 	branchScoped.Get("/inventory", inventoryHandler.GetBranchInventory)
 	branchScoped.Post("/inventory/adjust", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.AdjustStock)
 	branchScoped.Get("/inventory/movements", inventoryHandler.GetInventoryMovements)
+	branchScoped.Get("/notifications", inventoryHandler.GetNotifications)
+	branchScoped.Get("/stock-opnames", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.ListStocktakes)
+	branchScoped.Post("/stock-opnames", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.CreateStocktake)
+	branchScoped.Post("/stock-opnames/:id/approve", middleware.RequireRoles("owner", "branch_manager"), inventoryHandler.ApproveStocktake)
+	branchScoped.Get("/stock-transfers", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.ListTransfers)
+	branchScoped.Post("/stock-transfers", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.CreateTransfer)
+	branchScoped.Post("/stock-transfers/:id/dispatch", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.DispatchTransfer)
+	branchScoped.Post("/stock-transfers/:id/receive", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.ReceiveTransfer)
 
 	// Reports
 	branchScoped.Get("/reports/summary", middleware.RequireRoles("owner", "branch_manager"), reportsHandler.GetReportsSummary)
+	branchScoped.Get("/reports/profit-loss", middleware.RequireRoles("owner", "branch_manager"), reportsHandler.GetProfitLoss)
 
 	// QRIS Simulation Session (protected)
 	protected.Post("/qris/session", posHandler.CreateQRISSession)

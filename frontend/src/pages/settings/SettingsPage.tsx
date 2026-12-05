@@ -5,6 +5,7 @@ import {
   Lock,
   Palette,
   Store,
+  Tags,
   Plus,
   Edit2,
   Trash2,
@@ -20,7 +21,7 @@ import { useThemeStore, type AccentColor } from '../../store/themeStore';
 import { apiRequest } from '../../api/client';
 import type { Branch, Role } from '../../types';
 
-type Section = 'profile' | 'store' | 'users' | 'security' | 'appearance' | 'about';
+type Section = 'profile' | 'store' | 'users' | 'promotions' | 'security' | 'appearance' | 'about';
 
 interface ManagedUser {
   id: string;
@@ -72,6 +73,11 @@ export const SettingsPage: React.FC = () => {
   const [newBranchData, setNewBranchData] = useState({ name: '', address: '', phone: '', is_active: true });
   const [branchSaving, setBranchSaving] = useState(false);
   const [branchMsg, setBranchMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const [promotions, setPromotions] = useState<Array<{ id: string; code: string; name: string; discount_type: string; discount_value: number; min_purchase: number; is_active: boolean }>>([]);
+  const [promoForm, setPromoForm] = useState({ code: '', name: '', discount_type: 'percentage', discount_value: '10', min_purchase: '0' });
+  const [promoSaving, setPromoSaving] = useState(false);
+  const [promoMsg, setPromoMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Users (Owner)
   const [usersList, setUsersList] = useState<ManagedUser[]>([]);
@@ -145,12 +151,17 @@ export const SettingsPage: React.FC = () => {
     }
   }, [isOwner]);
 
+  const fetchPromotions = useCallback(async () => { if (!isOwner) return; try { const res = await apiRequest<{ promotions: typeof promotions }>('/promotions'); setPromotions(res.promotions || []); } catch (e) { console.error(e); } }, [isOwner]);
+
   useEffect(() => {
-    if ((activeSection === 'store' || activeSection === 'users') && isOwner) {
+    if ((activeSection === 'store' || activeSection === 'users' || activeSection === 'promotions') && isOwner) {
       fetchBusinessData();
       if (activeSection === 'users') fetchUsers();
+      if (activeSection === 'promotions') fetchPromotions();
     }
-  }, [activeSection, isOwner, fetchBusinessData, fetchUsers]);
+  }, [activeSection, isOwner, fetchBusinessData, fetchUsers, fetchPromotions]);
+
+  const createPromotion = async (e: React.FormEvent) => { e.preventDefault(); setPromoSaving(true); setPromoMsg(null); try { await apiRequest('/promotions', { method: 'POST', body: JSON.stringify({ code: promoForm.code, name: promoForm.name, discount_type: promoForm.discount_type, discount_value: Number(promoForm.discount_value), min_purchase: Number(promoForm.min_purchase) }) }); setPromoForm({ code: '', name: '', discount_type: 'percentage', discount_value: '10', min_purchase: '0' }); setPromoMsg({ type: 'success', text: 'Promo berhasil dibuat.' }); fetchPromotions(); } catch (e: any) { setPromoMsg({ type: 'error', text: e?.message || 'Gagal membuat promo.' }); } finally { setPromoSaving(false); } };
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -364,6 +375,7 @@ export const SettingsPage: React.FC = () => {
       ? [
           { id: 'store' as Section, label: 'Toko & Cabang', icon: Store },
           { id: 'users' as Section, label: 'Manajemen Staf', icon: Users },
+          { id: 'promotions' as Section, label: 'Promo & Pricing', icon: Tags },
         ]
       : []),
     { id: 'security', label: 'Keamanan', icon: Lock },
@@ -700,6 +712,10 @@ export const SettingsPage: React.FC = () => {
                 </>
               )}
             </div>
+          )}
+
+          {activeSection === 'promotions' && isOwner && (
+            <div className="space-y-5"><div><h2 className="text-lg font-bold text-[var(--text-primary)]">Promo & Pricing</h2><p className="text-xs text-[var(--text-muted)] mt-1">Buat kode promo yang dapat digunakan di POS.</p></div>{renderMessage(promoMsg)}<form onSubmit={createPromotion} className="grid gap-3 sm:grid-cols-2 max-w-2xl"><input required value={promoForm.code} onChange={(e) => setPromoForm({ ...promoForm, code: e.target.value.toUpperCase() })} placeholder="Kode promo" className="input-field text-sm" /><input required value={promoForm.name} onChange={(e) => setPromoForm({ ...promoForm, name: e.target.value })} placeholder="Nama promo" className="input-field text-sm" /><select value={promoForm.discount_type} onChange={(e) => setPromoForm({ ...promoForm, discount_type: e.target.value })} className="input-field text-sm"><option value="percentage">Persentase (%)</option><option value="fixed">Nominal tetap (IDR)</option></select><input required type="number" min="1" value={promoForm.discount_value} onChange={(e) => setPromoForm({ ...promoForm, discount_value: e.target.value })} placeholder="Nilai diskon" className="input-field text-sm" /><input type="number" min="0" value={promoForm.min_purchase} onChange={(e) => setPromoForm({ ...promoForm, min_purchase: e.target.value })} placeholder="Minimal pembelian" className="input-field text-sm" /><button type="submit" disabled={promoSaving} className="btn-primary text-xs">{promoSaving ? 'Menyimpan...' : 'Buat Promo'}</button></form><div className="divide-y divide-[var(--line)] border border-[var(--line)] rounded-lg">{promotions.length === 0 ? <p className="p-5 text-sm text-[var(--text-muted)]">Belum ada promo.</p> : promotions.map((promo) => <div key={promo.id} className="p-3 flex items-center justify-between"><div><p className="font-mono font-semibold text-sm text-[var(--text-primary)]">{promo.code}</p><p className="text-xs text-[var(--text-secondary)]">{promo.name} · {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : `Rp ${promo.discount_value.toLocaleString('id-ID')}`}</p></div><span className="text-xs text-[var(--accent-text)]">{promo.is_active ? 'Aktif' : 'Nonaktif'}</span></div>)}</div></div>
           )}
 
           {activeSection === 'security' && (
