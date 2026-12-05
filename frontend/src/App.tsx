@@ -219,6 +219,7 @@ export function App() {
         {activeTab === 'pos' && <PosPage />}
         {activeTab === 'inventory' && <InventoryPage />}
         {activeTab === 'suppliers' && <SuppliersPage />}
+        {activeTab === 'discounts' && <SettingsPage initialSection="promotions" />}
         {activeTab === 'sales' && <SalesHistoryPage />}
         {activeTab === 'reports' && <ReportsPage />}
         {activeTab === 'audit-logs' && <AuditLogsPage />}

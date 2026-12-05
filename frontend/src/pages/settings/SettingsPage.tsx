@@ -33,10 +33,10 @@ interface ManagedUser {
   branches: Branch[];
 }
 
-export const SettingsPage: React.FC = () => {
+export const SettingsPage: React.FC<{ initialSection?: Section }> = ({ initialSection = 'profile' }) => {
   const { user, currentBranch, setCurrentBranch, updateUser } = useAuthStore();
   const { colorMode, setColorMode, accentColor, setAccentColor, compactMode, setCompactMode } = useThemeStore();
-  const [activeSection, setActiveSection] = useState<Section>('profile');
+  const [activeSection, setActiveSection] = useState<Section>(initialSection);
 
   // Profile
   const [fullName, setFullName] = useState(user?.full_name || '');
@@ -55,6 +55,7 @@ export const SettingsPage: React.FC = () => {
 
   // Business & Branches (Owner)
   const isOwner = user?.role === 'owner';
+  const canManagePromotions = user?.role === 'owner' || user?.role === 'branch_manager';
   const [bizLoading, setBizLoading] = useState(false);
   const [bizSaving, setBizSaving] = useState(false);
   const [bizMsg, setBizMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -151,17 +152,17 @@ export const SettingsPage: React.FC = () => {
     }
   }, [isOwner]);
 
-  const fetchPromotions = useCallback(async () => { if (!isOwner) return; try { const res = await apiRequest<{ promotions: typeof promotions }>('/promotions'); setPromotions(res.promotions || []); } catch (e) { console.error(e); } }, [isOwner]);
+  const fetchPromotions = useCallback(async () => { if (!canManagePromotions) return; try { const res = await apiRequest<{ promotions: typeof promotions }>('/promotions'); setPromotions(res.promotions || []); } catch (e) { console.error(e); setPromoMsg({ type: 'error', text: 'Promo gagal dimuat. Periksa koneksi lalu coba muat ulang halaman.' }); } }, [canManagePromotions]);
 
   useEffect(() => {
-    if ((activeSection === 'store' || activeSection === 'users' || activeSection === 'promotions') && isOwner) {
+    if ((activeSection === 'store' || activeSection === 'users') && isOwner) {
       fetchBusinessData();
       if (activeSection === 'users') fetchUsers();
-      if (activeSection === 'promotions') fetchPromotions();
     }
-  }, [activeSection, isOwner, fetchBusinessData, fetchUsers, fetchPromotions]);
+    if (activeSection === 'promotions' && canManagePromotions) fetchPromotions();
+  }, [activeSection, isOwner, canManagePromotions, fetchBusinessData, fetchUsers, fetchPromotions]);
 
-  const createPromotion = async (e: React.FormEvent) => { e.preventDefault(); setPromoSaving(true); setPromoMsg(null); try { await apiRequest('/promotions', { method: 'POST', body: JSON.stringify({ code: promoForm.code, name: promoForm.name, discount_type: promoForm.discount_type, discount_value: Number(promoForm.discount_value), min_purchase: Number(promoForm.min_purchase) }) }); setPromoForm({ code: '', name: '', discount_type: 'percentage', discount_value: '10', min_purchase: '0' }); setPromoMsg({ type: 'success', text: 'Promo berhasil dibuat.' }); fetchPromotions(); } catch (e: any) { setPromoMsg({ type: 'error', text: e?.message || 'Gagal membuat promo.' }); } finally { setPromoSaving(false); } };
+  const createPromotion = async (e: React.FormEvent) => { e.preventDefault(); setPromoSaving(true); setPromoMsg(null); const value = Number(promoForm.discount_value); const minimum = Number(promoForm.min_purchase); if (!Number.isFinite(value) || value <= 0 || (promoForm.discount_type === 'percentage' && value > 100) || !Number.isFinite(minimum) || minimum < 0) { setPromoMsg({ type: 'error', text: promoForm.discount_type === 'percentage' ? 'Diskon harus 1–100% dan minimum belanja tidak boleh negatif.' : 'Nominal diskon harus lebih dari 0 dan minimum belanja tidak boleh negatif.' }); setPromoSaving(false); return; } try { await apiRequest('/promotions', { method: 'POST', body: JSON.stringify({ code: promoForm.code.trim(), name: promoForm.name.trim(), discount_type: promoForm.discount_type, discount_value: value, min_purchase: minimum }) }); setPromoForm({ code: '', name: '', discount_type: 'percentage', discount_value: '10', min_purchase: '0' }); setPromoMsg({ type: 'success', text: 'Promo berhasil dibuat.' }); fetchPromotions(); } catch (e: any) { setPromoMsg({ type: 'error', text: e?.message || 'Gagal membuat promo.' }); } finally { setPromoSaving(false); } };
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
@@ -714,8 +715,15 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          {activeSection === 'promotions' && isOwner && (
-            <div className="space-y-5"><div><h2 className="text-lg font-bold text-[var(--text-primary)]">Promo & Pricing</h2><p className="text-xs text-[var(--text-muted)] mt-1">Buat kode promo yang dapat digunakan di POS.</p></div>{renderMessage(promoMsg)}<form onSubmit={createPromotion} className="grid gap-3 sm:grid-cols-2 max-w-2xl"><input required value={promoForm.code} onChange={(e) => setPromoForm({ ...promoForm, code: e.target.value.toUpperCase() })} placeholder="Kode promo" className="input-field text-sm" /><input required value={promoForm.name} onChange={(e) => setPromoForm({ ...promoForm, name: e.target.value })} placeholder="Nama promo" className="input-field text-sm" /><select value={promoForm.discount_type} onChange={(e) => setPromoForm({ ...promoForm, discount_type: e.target.value })} className="input-field text-sm"><option value="percentage">Persentase (%)</option><option value="fixed">Nominal tetap (IDR)</option></select><input required type="number" min="1" value={promoForm.discount_value} onChange={(e) => setPromoForm({ ...promoForm, discount_value: e.target.value })} placeholder="Nilai diskon" className="input-field text-sm" /><input type="number" min="0" value={promoForm.min_purchase} onChange={(e) => setPromoForm({ ...promoForm, min_purchase: e.target.value })} placeholder="Minimal pembelian" className="input-field text-sm" /><button type="submit" disabled={promoSaving} className="btn-primary text-xs">{promoSaving ? 'Menyimpan...' : 'Buat Promo'}</button></form><div className="divide-y divide-[var(--line)] border border-[var(--line)] rounded-lg">{promotions.length === 0 ? <p className="p-5 text-sm text-[var(--text-muted)]">Belum ada promo.</p> : promotions.map((promo) => <div key={promo.id} className="p-3 flex items-center justify-between"><div><p className="font-mono font-semibold text-sm text-[var(--text-primary)]">{promo.code}</p><p className="text-xs text-[var(--text-secondary)]">{promo.name} · {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : `Rp ${promo.discount_value.toLocaleString('id-ID')}`}</p></div><span className="text-xs text-[var(--accent-text)]">{promo.is_active ? 'Aktif' : 'Nonaktif'}</span></div>)}</div></div>
+          {activeSection === 'promotions' && canManagePromotions && (
+            <div className="space-y-5"><div><h2 className="text-lg font-bold text-[var(--text-primary)]">Diskon & Promo</h2><p className="text-sm text-[var(--text-secondary)] mt-1">Buat promo lalu masukkan kodenya saat checkout di halaman Kasir.</p></div>{renderMessage(promoMsg)}<form onSubmit={createPromotion} className="grid gap-4 sm:grid-cols-2 max-w-2xl rounded-xl border border-[var(--line)] p-4">
+              <div><label htmlFor="promo-code" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Kode promo</label><input id="promo-code" required maxLength={40} value={promoForm.code} onChange={(e) => setPromoForm({ ...promoForm, code: e.target.value.toUpperCase() })} placeholder="Contoh: HEMAT10" className="input-field w-full text-sm" /><p className="mt-1 text-xs text-[var(--text-muted)]">Kode yang diketik kasir saat transaksi.</p></div>
+              <div><label htmlFor="promo-name" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Nama promo</label><input id="promo-name" required value={promoForm.name} onChange={(e) => setPromoForm({ ...promoForm, name: e.target.value })} placeholder="Contoh: Diskon pelanggan baru" className="input-field w-full text-sm" /></div>
+              <div><label htmlFor="promo-type" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Jenis diskon</label><select id="promo-type" value={promoForm.discount_type} onChange={(e) => setPromoForm({ ...promoForm, discount_type: e.target.value })} className="input-field w-full text-sm"><option value="percentage">Persentase (%)</option><option value="fixed">Potongan nominal (Rp)</option></select></div>
+              <div><label htmlFor="promo-value" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">{promoForm.discount_type === 'percentage' ? 'Besar diskon (%)' : 'Besar potongan (Rp)'}</label><input id="promo-value" required type="number" min="1" max={promoForm.discount_type === 'percentage' ? 100 : undefined} step="1" value={promoForm.discount_value} onChange={(e) => setPromoForm({ ...promoForm, discount_value: e.target.value })} className="input-field w-full text-sm" /><p className="mt-1 text-xs text-[var(--text-muted)]">{promoForm.discount_type === 'percentage' ? 'Masukkan angka 1 sampai 100.' : 'Masukkan nominal Rupiah tanpa titik atau simbol.'}</p></div>
+              <div><label htmlFor="promo-minimum" className="mb-1 block text-sm font-semibold text-[var(--text-primary)]">Minimum belanja (Rp)</label><input id="promo-minimum" type="number" min="0" step="1" value={promoForm.min_purchase} onChange={(e) => setPromoForm({ ...promoForm, min_purchase: e.target.value })} className="input-field w-full text-sm" /><p className="mt-1 text-xs text-[var(--text-muted)]">Isi 0 jika promo tidak memiliki minimum belanja.</p></div>
+              <div className="flex items-end"><button type="submit" disabled={promoSaving} className="btn-primary min-h-11 w-full text-sm">{promoSaving ? 'Menyimpan...' : 'Simpan Promo'}</button></div>
+            </form><div className="divide-y divide-[var(--line)] overflow-hidden rounded-lg border border-[var(--line)]">{promotions.length === 0 ? <p className="p-5 text-sm text-[var(--text-muted)]">Belum ada promo.</p> : promotions.map((promo) => <div key={promo.id} className="flex items-center justify-between gap-3 p-3"><div><p className="font-mono text-sm font-semibold text-[var(--text-primary)]">{promo.code}</p><p className="text-xs text-[var(--text-secondary)]">{promo.name} · {promo.discount_type === 'percentage' ? `${promo.discount_value}%` : `Rp ${promo.discount_value.toLocaleString('id-ID')}`}</p><p className="mt-1 text-xs text-[var(--text-muted)]">Minimum belanja Rp {promo.min_purchase.toLocaleString('id-ID')}</p></div><span className="text-xs text-[var(--accent-text)]">{promo.is_active ? 'Aktif' : 'Nonaktif'}</span></div>)}</div></div>
           )}
 
           {activeSection === 'security' && (

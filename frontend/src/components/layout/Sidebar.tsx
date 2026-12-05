@@ -5,6 +5,7 @@ import {
   Boxes,
   Truck,
   Receipt,
+  Tags,
   BarChart3,
   Settings,
   LogOut,
@@ -92,6 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'inventory', label: 'Inventaris & Stok', icon: Boxes },
         { id: 'suppliers', label: 'Supplier & Pasokan', icon: Truck, roles: ['owner', 'branch_manager', 'inventory_staff'] },
+        { id: 'discounts', label: 'Diskon & Promo', icon: Tags, roles: ['owner', 'branch_manager'] },
       ] as NavItem[],
     },
     {
