@@ -76,7 +76,7 @@ export const InventoryPage: React.FC = () => {
   const pageSize = 12;
 
   const [adjustingItem, setAdjustingItem] = useState<InventoryItem | null>(null);
-  const [newStockVal, setNewStockVal] = useState<number>(0);
+  const [stockToAdd, setStockToAdd] = useState<number>(0);
   const [adjustNotes, setAdjustNotes] = useState<string>('');
   const [adjustLoading, setAdjustLoading] = useState(false);
   const [adjustError, setAdjustError] = useState<string | null>(null);
@@ -276,8 +276,8 @@ export const InventoryPage: React.FC = () => {
   const executeAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustingItem) return;
-    if (newStockVal < 0) {
-      setAdjustError('Stok tidak boleh bernilai negatif.');
+    if (!Number.isInteger(stockToAdd) || stockToAdd <= 0) {
+      setAdjustError('Masukkan jumlah stok yang ingin ditambahkan.');
       return;
     }
 
@@ -288,8 +288,8 @@ export const InventoryPage: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           product_id: adjustingItem.product_id,
-          new_stock: newStockVal,
-          notes: adjustNotes || 'Penyesuaian stok manual',
+          new_stock: adjustingItem.stock_quantity + stockToAdd,
+          notes: adjustNotes || 'Penambahan stok manual',
         }),
       });
       setAdjustingItem(null);
@@ -507,7 +507,7 @@ export const InventoryPage: React.FC = () => {
                           type="button"
                           onClick={() => {
                             setAdjustingItem(item);
-                            setNewStockVal(item.stock_quantity);
+                            setStockToAdd(0);
                             setAdjustNotes('');
                             setAdjustError(null);
                           }}
@@ -642,7 +642,7 @@ export const InventoryPage: React.FC = () => {
                                 type="button"
                                 onClick={() => {
                                   setAdjustingItem(item);
-                                  setNewStockVal(item.stock_quantity);
+                                  setStockToAdd(0);
                                   setAdjustNotes('');
                                   setAdjustError(null);
                                 }}
@@ -785,7 +785,7 @@ export const InventoryPage: React.FC = () => {
           >
             <div className="flex items-center justify-between">
               <h2 id="adjust-stock-title" className="text-base font-bold text-[var(--text-primary)]">
-                Penyesuaian Stok
+                Tambah Stok
               </h2>
               <button
                 type="button"
@@ -808,29 +808,42 @@ export const InventoryPage: React.FC = () => {
             )}
 
             <div>
+              <div className="rounded-lg bg-[var(--surface-2)] border border-[var(--line)] p-3 flex items-center justify-between text-xs">
+                <span className="text-[var(--text-secondary)]">Stok saat ini</span>
+                <strong className="font-mono text-base text-[var(--text-primary)]">{adjustingItem.stock_quantity} {adjustingItem.unit_symbol || 'pcs'}</strong>
+              </div>
+
+            <div>
               <label htmlFor="adjust-stock-val" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
-                Stok Fisik Baru
+                Jumlah yang ditambahkan
               </label>
               <input
                 id="adjust-stock-val"
                 type="number"
-                min={0}
-                value={newStockVal}
-                onChange={(e) => setNewStockVal(Number(e.target.value))}
+                min={1}
+                step={1}
+                autoFocus
+                value={stockToAdd || ''}
+                onChange={(e) => setStockToAdd(Number(e.target.value))}
                 className="input-field w-full px-3 font-mono font-bold text-sm"
               />
+              <div className="flex flex-wrap gap-2 mt-2">
+                {[1, 5, 10, 20].map((amount) => <button key={amount} type="button" onClick={() => setStockToAdd(amount)} className="btn-secondary min-h-9 px-3 text-xs">+{amount}</button>)}
+              </div>
+              <p className="mt-2 text-xs text-[var(--text-muted)]">Stok setelah disimpan: <strong>{adjustingItem.stock_quantity + (stockToAdd || 0)} {adjustingItem.unit_symbol || 'pcs'}</strong></p>
+            </div>
             </div>
 
             <div>
               <label htmlFor="adjust-stock-notes" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
-                Alasan Penyesuaian
+                Catatan (opsional)
               </label>
               <input
                 id="adjust-stock-notes"
                 type="text"
                 value={adjustNotes}
                 onChange={(e) => setAdjustNotes(e.target.value)}
-                placeholder="Contoh: Hasil stok opname"
+                placeholder="Contoh: Restock dari supplier"
                 className="input-field w-full px-3 text-sm"
               />
             </div>
@@ -840,7 +853,7 @@ export const InventoryPage: React.FC = () => {
                 Batal
               </button>
               <button type="submit" disabled={adjustLoading} className="btn-primary flex-1 text-xs">
-                {adjustLoading ? 'Menyimpan...' : 'Simpan Stok'}
+                {adjustLoading ? 'Menyimpan...' : 'Tambah Stok'}
               </button>
             </div>
           </form>
