@@ -118,13 +118,16 @@ export const SettingsPage: React.FC = () => {
         setBizReceiptFooter(data.business.receipt_footer || '');
         setTwoFactorEnabled(data.business.two_factor_enabled !== false);
       }
-      if (data.branches) setBranchesList(data.branches);
+      // Some deployed API versions may omit branches from /business. The owner
+      // session already contains the active branches, so use it as a fallback.
+      const availableBranches = data.branches?.length ? data.branches : (user?.branches || []);
+      setBranchesList(availableBranches);
     } catch (e) {
       console.error(e);
     } finally {
       setBizLoading(false);
     }
-  }, [isOwner]);
+  }, [isOwner, user]);
 
   const fetchUsers = useCallback(async () => {
     if (!isOwner) return;
@@ -578,7 +581,7 @@ export const SettingsPage: React.FC = () => {
                     setUPassword('');
                     setURole('cashier');
                     setUIsActive(true);
-                    setUBranchIds(branchesList.map((b) => b.id));
+                    setUBranchIds(branchesList.filter((b) => b.is_active).map((b) => b.id));
                     setUserMsg(null);
                     setUserModalOpen(true);
                   }}
@@ -1053,7 +1056,7 @@ export const SettingsPage: React.FC = () => {
                 <legend className="block text-xs font-semibold text-[var(--text-primary)]">
                   Assign Cabang {editingUser ? '(opsional untuk diubah)' : '(wajib)'}
                 </legend>
-                {branchesList.length === 0 ? (
+                {branchesList.filter((branch) => branch.is_active).length === 0 ? (
                   <p className="text-xs text-[var(--text-muted)]">Belum ada cabang aktif.</p>
                 ) : (
                   <div className="space-y-2 rounded-lg border border-[var(--line)] p-3">
