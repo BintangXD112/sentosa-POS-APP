@@ -63,47 +63,11 @@ func ApproveStocktake(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "ID stock opname tidak valid"})
 	}
-	tx, err := database.Pool.Begin(c.Context())
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai transaksi"})
-	}
-	defer tx.Rollback(c.Context())
-	var ok bool
-	err = tx.QueryRow(c.Context(), `SELECT EXISTS(SELECT 1 FROM stock_opnames WHERE id=$1 AND business_id=$2 AND branch_id=$3 AND status='draft')`, id, biz, branch).Scan(&ok)
-	if err != nil || !ok {
+	err = inventoryrepo.New(database.Pool).ApproveStocktake(c.Context(), biz, user, branch, id)
+	if errors.Is(err, inventoryrepo.ErrStocktakeNotProcessable) {
 		return c.Status(400).JSON(fiber.Map{"error": "Stock opname tidak ditemukan atau sudah diproses"})
 	}
-	rows, err := tx.Query(c.Context(), `SELECT product_id,difference FROM stock_opname_lines WHERE opname_id=$1`, id)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal membaca hasil hitung"})
-	}
-	type line struct {
-		p uuid.UUID
-		d int
-	}
-	lines := []line{}
-	for rows.Next() {
-		var x line
-		_ = rows.Scan(&x.p, &x.d)
-		lines = append(lines, x)
-	}
-	rows.Close()
-	for _, x := range lines {
-		if x.d == 0 {
-			continue
-		}
-		var stock int
-		if err = tx.QueryRow(c.Context(), `UPDATE branch_inventory SET stock_quantity=stock_quantity+$1,updated_at=NOW() WHERE branch_id=$2 AND product_id=$3 RETURNING stock_quantity`, x.d, branch, x.p).Scan(&stock); err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal memperbarui stok"})
-		}
-		if _, err = tx.Exec(c.Context(), `INSERT INTO inventory_movements(business_id,branch_id,product_id,movement_type,quantity,balance_after,reference_id,notes,user_id) VALUES($1,$2,$3,'adjustment',$4,$5,$6,'Penyesuaian stock opname',$7)`, biz, branch, x.p, x.d, stock, id.String(), user); err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal mencatat penyesuaian"})
-		}
-	}
-	if _, err = tx.Exec(c.Context(), `UPDATE stock_opnames SET status='approved',approved_by=$1,approved_at=NOW() WHERE id=$2`, user, id); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyetujui stock opname"})
-	}
-	if err = tx.Commit(c.Context()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyelesaikan approval"})
 	}
 	return c.JSON(fiber.Map{"message": "Stock opname disetujui", "status": "approved"})

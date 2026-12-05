@@ -122,49 +122,11 @@ func ReceiveTransfer(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "ID transfer tidak valid"})
 	}
-	tx, err := database.Pool.Begin(c.Context())
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai transaksi"})
-	}
-	defer tx.Rollback(c.Context())
-	var fromID uuid.UUID
-	if err = tx.QueryRow(c.Context(), `UPDATE stock_transfers SET status='received',received_by=$1,received_at=NOW() WHERE id=$2 AND business_id=$3 AND to_branch_id=$4 AND status='dispatched' RETURNING from_branch_id`, userID, id, bizID, branchID).Scan(&fromID); err != nil {
+	fromID, err := inventoryrepo.New(database.Pool).ReceiveTransfer(c.Context(), bizID, userID, branchID, id)
+	if errors.Is(err, inventoryrepo.ErrTransferNotReceivable) {
 		return c.Status(400).JSON(fiber.Map{"error": "Transfer tidak ditemukan atau belum dikirim"})
 	}
-	rows, err := tx.Query(c.Context(), `SELECT product_id,quantity FROM stock_transfer_lines WHERE transfer_id=$1`, id)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal membaca item transfer"})
-	}
-	type line struct {
-		p uuid.UUID
-		q int
-	}
-	lines := []line{}
-	for rows.Next() {
-		var x line
-		_ = rows.Scan(&x.p, &x.q)
-		lines = append(lines, x)
-	}
-	rows.Close()
-	for _, x := range lines {
-		var stock int
-		err = tx.QueryRow(c.Context(), `SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2 FOR UPDATE`, branchID, x.p).Scan(&stock)
-		if err != nil {
-			_, err = tx.Exec(c.Context(), `INSERT INTO branch_inventory(business_id,branch_id,product_id,stock_quantity) VALUES($1,$2,$3,$4)`, bizID, branchID, x.p, x.q)
-			stock = x.q
-		} else {
-			stock += x.q
-			_, err = tx.Exec(c.Context(), `UPDATE branch_inventory SET stock_quantity=$1,updated_at=NOW() WHERE branch_id=$2 AND product_id=$3`, stock, branchID, x.p)
-		}
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal menambah stok"})
-		}
-		_, err = tx.Exec(c.Context(), `INSERT INTO inventory_movements(business_id,branch_id,product_id,movement_type,quantity,balance_after,reference_id,notes,user_id) VALUES($1,$2,$3,'transfer_in',$4,$5,$6,'Penerimaan transfer stok',$7)`, bizID, branchID, x.p, x.q, stock, id.String(), userID)
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal mencatat penerimaan"})
-		}
-	}
-	if err = tx.Commit(c.Context()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyelesaikan penerimaan"})
 	}
 	return c.JSON(fiber.Map{"message": "Transfer diterima", "status": "received", "from_branch_id": fromID})

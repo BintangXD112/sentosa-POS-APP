@@ -142,51 +142,11 @@ func ReceivePurchaseOrder(c *fiber.Ctx) error {
 	if err = c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Payload tidak valid"})
 	}
-	var branchID uuid.UUID
-	if req.BranchID != uuid.Nil {
-		branchID = req.BranchID
-	}
-	tx, err := database.Pool.Begin(c.Context())
-	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai transaksi"})
-	}
-	defer tx.Rollback(c.Context())
-	var orderNo string
-	if err = tx.QueryRow(c.Context(), `UPDATE purchase_orders SET status='received',received_by=$1,received_at=NOW() WHERE id=$2 AND business_id=$3 AND status='approved' RETURNING order_number,branch_id`, userID, id, bizID).Scan(&orderNo, &branchID); err != nil {
+	orderNo, err := inventoryrepo.New(database.Pool).ReceivePurchaseOrder(c.Context(), bizID, userID, id)
+	if errors.Is(err, inventoryrepo.ErrPurchaseOrderNotReceivable) {
 		return c.Status(400).JSON(fiber.Map{"error": "Purchase order harus berstatus approved"})
 	}
-	rows, err := tx.Query(c.Context(), `SELECT product_id,quantity FROM purchase_order_lines WHERE purchase_order_id=$1`, id)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal membaca item purchase order"})
-	}
-	type line struct {
-		p uuid.UUID
-		q int
-	}
-	lines := []line{}
-	for rows.Next() {
-		var x line
-		_ = rows.Scan(&x.p, &x.q)
-		lines = append(lines, x)
-	}
-	rows.Close()
-	for _, x := range lines {
-		var stock int
-		err = tx.QueryRow(c.Context(), `SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2 FOR UPDATE`, branchID, x.p).Scan(&stock)
-		if err != nil {
-			_, err = tx.Exec(c.Context(), `INSERT INTO branch_inventory(business_id,branch_id,product_id,stock_quantity) VALUES($1,$2,$3,$4)`, bizID, branchID, x.p, x.q)
-		} else {
-			_, err = tx.Exec(c.Context(), `UPDATE branch_inventory SET stock_quantity=stock_quantity+$1,updated_at=NOW() WHERE branch_id=$2 AND product_id=$3`, x.q, branchID, x.p)
-		}
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal memperbarui stok"})
-		}
-		_, err = tx.Exec(c.Context(), `INSERT INTO inventory_movements(business_id,branch_id,product_id,movement_type,quantity,balance_after,reference_id,notes,user_id) SELECT $1,$2,$3,'receiving',$4,stock_quantity,$5,$6,$7 FROM branch_inventory WHERE branch_id=$2 AND product_id=$3`, bizID, branchID, x.p, x.q, orderNo, "Penerimaan "+orderNo, userID)
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal mencatat penerimaan"})
-		}
-	}
-	if err = tx.Commit(c.Context()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyelesaikan penerimaan"})
 	}
 	return c.JSON(fiber.Map{"message": "Purchase order diterima", "order_number": orderNo})
