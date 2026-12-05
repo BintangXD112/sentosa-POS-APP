@@ -20,23 +20,20 @@ import {
 import { apiRequest } from '../../api/client';
 import { suppliersApi } from '../../api/suppliers';
 import { useAuthStore } from '../../store/authStore';
-import type { Supplier, Product, InventoryMovement } from '../../types';
+import type { Supplier } from '../../types';
 import { PageTabs } from '../../components/ui/PageTabs';
+import { useSupplierResources } from '../../hooks/useSupplierResources';
 
 export const SuppliersPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<'suppliers' | 'history' | 'purchase-orders'>('suppliers');
-  const [purchaseOrders, setPurchaseOrders] = useState<Array<{ id: string; order_number: string; status: string; supplier_name: string; created_at: string; total_quantity: number }>>([]);
+  const { suppliers, products, receivingMovements, purchaseOrders, loading, loadSuppliers: loadSupplierData, loadProducts: loadProductData, loadReceivingHistory: loadReceivingData, loadPurchaseOrders: loadPurchaseOrderData } = useSupplierResources();
   const [poModalOpen, setPoModalOpen] = useState(false);
   const [poSupplierId, setPoSupplierId] = useState('');
   const [poItems, setPoItems] = useState<Array<{ productId: string; quantity: number }>>([]);
   const [poProductId, setPoProductId] = useState('');
   const [poQuantity, setPoQuantity] = useState(1);
   const [poSaving, setPoSaving] = useState(false);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [receivingMovements, setReceivingMovements] = useState<InventoryMovement[]>([]);
-  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -80,47 +77,10 @@ export const SuppliersPage: React.FC = () => {
     return () => window.removeEventListener('keydown', handleEsc);
   }, []);
 
-  const loadSuppliers = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await suppliersApi.list();
-      setSuppliers(res.suppliers || []);
-    } catch (err: any) {
-      setLoadError(err?.message || 'Gagal memuat daftar supplier.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const loadProducts = useCallback(async () => {
-    if (!currentBranch) return;
-    try {
-      const res = await suppliersApi.products();
-      setProducts(res.products || []);
-    } catch (err) {
-      console.error(err);
-    }
-  }, [currentBranch]);
-
-  const loadReceivingHistory = useCallback(async () => {
-    if (!currentBranch) return;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await suppliersApi.receivingHistory();
-      setReceivingMovements((res.movements || []).filter((m) => m.movement_type === 'receiving'));
-    } catch (err: any) {
-      setLoadError(err?.message || 'Gagal memuat riwayat pasokan.');
-    } finally {
-      setLoading(false);
-    }
-  }, [currentBranch]);
-
-  const loadPurchaseOrders = useCallback(async () => {
-    try { const res = await suppliersApi.purchaseOrders(); setPurchaseOrders(res.purchase_orders || []); }
-    catch (err: any) { setLoadError(err?.message || 'Gagal memuat purchase order.'); }
-  }, []);
+  const loadSuppliers = useCallback(async () => { setLoadError(null); try { await loadSupplierData(); } catch (err: any) { setLoadError(err?.message || 'Gagal memuat daftar supplier.'); } }, [loadSupplierData]);
+  const loadProducts = useCallback(async () => { try { await loadProductData(); } catch (err) { console.error(err); } }, [loadProductData]);
+  const loadReceivingHistory = useCallback(async () => { setLoadError(null); try { await loadReceivingData(); } catch (err: any) { setLoadError(err?.message || 'Gagal memuat riwayat pasokan.'); } }, [loadReceivingData]);
+  const loadPurchaseOrders = useCallback(async () => { try { await loadPurchaseOrderData(); } catch (err: any) { setLoadError(err?.message || 'Gagal memuat purchase order.'); } }, [loadPurchaseOrderData]);
 
   useEffect(() => {
     loadProducts();

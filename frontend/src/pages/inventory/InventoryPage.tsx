@@ -17,6 +17,7 @@ import {
 import { apiRequest } from '../../api/client';
 import { inventoryApi } from '../../api/inventory';
 import { PageTabs } from '../../components/ui/PageTabs';
+import { useInventoryFlows } from '../../hooks/useInventoryFlows';
 import { useAuthStore } from '../../store/authStore';
 import { exportInventoryReportPdf } from '../../utils/pdfExport';
 import type { InventoryMovement } from '../../types';
@@ -98,7 +99,7 @@ export const InventoryPage: React.FC = () => {
   const [productFormLoading, setProductFormLoading] = useState(false);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [units, setUnits] = useState<UnitItem[]>([]);
-  const [transfers, setTransfers] = useState<Array<{ id: string; status: string; from_branch: string; to_branch: string; notes: string; total_quantity: number }>>([]);
+  const { transfers, stocktakes, loadTransfers: loadTransferList, loadStocktakes: loadStocktakeList } = useInventoryFlows();
   const [transferModal, setTransferModal] = useState(false);
   const [transferTo, setTransferTo] = useState('');
   const [transferItems, setTransferItems] = useState<Array<{ productId: string; quantity: number }>>([]);
@@ -106,7 +107,6 @@ export const InventoryPage: React.FC = () => {
   const [transferProductId, setTransferProductId] = useState('');
   const [transferQuantity, setTransferQuantity] = useState(1);
   const [transferSaving, setTransferSaving] = useState(false);
-  const [stocktakes, setStocktakes] = useState<Array<{ id: string; status: string; notes: string; line_count: number }>>([]);
   const [stocktakeModal, setStocktakeModal] = useState(false);
   const [stocktakeItems, setStocktakeItems] = useState<Array<{ productId: string; counted: number }>>([]);
   const [stocktakeSearch, setStocktakeSearch] = useState('');
@@ -154,12 +154,8 @@ export const InventoryPage: React.FC = () => {
     }
   }, [currentBranch]);
 
-  const loadTransfers = useCallback(async () => {
-    try { const res = await inventoryApi.transfers(); setTransfers(res.transfers || []); }
-    catch (e: any) { setLoadError(e?.message || 'Gagal memuat transfer stok.'); }
-  }, []);
-
-  const loadStocktakes = useCallback(async () => { try { const res = await inventoryApi.stocktakes(); setStocktakes(res.stock_opnames || []); } catch (e: any) { setLoadError(e?.message || 'Gagal memuat stock opname.'); } }, []);
+  const loadTransfers = useCallback(async () => { try { await loadTransferList(); } catch (e: any) { setLoadError(e?.message || 'Gagal memuat transfer stok.'); } }, [loadTransferList]);
+  const loadStocktakes = useCallback(async () => { try { await loadStocktakeList(); } catch (e: any) { setLoadError(e?.message || 'Gagal memuat stock opname.'); } }, [loadStocktakeList]);
 
   useEffect(() => {
     if (activeTab === 'stocks') loadStock();
