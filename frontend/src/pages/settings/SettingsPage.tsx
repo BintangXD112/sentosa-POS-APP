@@ -273,7 +273,7 @@ export const SettingsPage: React.FC = () => {
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserMsg(null);
-    if (!uFullName.trim() || (!editingUser && (!uUsername.trim() || uPassword.length < 6))) {
+    if (!uFullName.trim() || !uUsername.trim() || (!editingUser && uPassword.length < 6)) {
       setUserMsg({ type: 'error', text: 'Lengkapi nama, username, dan kata sandi (minimal 6 karakter).' });
       return;
     }
@@ -283,6 +283,7 @@ export const SettingsPage: React.FC = () => {
         await apiRequest(`/users/${editingUser.id}`, {
           method: 'PUT',
           body: JSON.stringify({
+            username: uUsername.trim().toLowerCase(),
             full_name: uFullName.trim(),
             email: uEmail.trim(),
             role: uRole,
@@ -990,8 +991,7 @@ export const SettingsPage: React.FC = () => {
                   className="input-field w-full px-3 text-sm"
                 />
               </div>
-              {!editingUser && (
-                <div>
+              <div>
                   <label htmlFor="usr-username" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
                     Username
                   </label>
@@ -1003,8 +1003,7 @@ export const SettingsPage: React.FC = () => {
                     onChange={(e) => setUUsername(e.target.value)}
                     className="input-field w-full px-3 text-sm font-mono"
                   />
-                </div>
-              )}
+              </div>
               <div>
                 <label htmlFor="usr-email" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
                   Email

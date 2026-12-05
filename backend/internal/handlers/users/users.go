@@ -34,6 +34,7 @@ type CreateUserRequest struct {
 }
 
 type UpdateUserRequest struct {
+	Username  string      `json:"username"`
 	FullName  string      `json:"full_name"`
 	Email     string      `json:"email"`
 	Role      string      `json:"role"`
@@ -212,8 +213,18 @@ func UpdateUser(c *fiber.Ctx) error {
 	req.Email = strings.TrimSpace(req.Email)
 	req.Role = strings.TrimSpace(req.Role)
 
-	if req.FullName == "" {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Nama lengkap tidak boleh kosong"})
+	if req.Username == "" || len(req.Username) < 3 || req.FullName == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Username minimal 3 karakter dan nama lengkap wajib diisi"})
+	}
+
+	var usernameTaken bool
+	if err := database.Pool.QueryRow(c.Context(), `
+		SELECT EXISTS(SELECT 1 FROM users WHERE business_id = $1 AND LOWER(username) = LOWER($2) AND id != $3)
+	`, bizID, req.Username, targetID).Scan(&usernameTaken); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal memeriksa username"})
+	}
+	if usernameTaken {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Username sudah digunakan"})
 	}
 
 	validRoles := map[string]bool{
@@ -248,18 +259,18 @@ func UpdateUser(c *fiber.Ctx) error {
 		}
 		_, err = tx.Exec(c.Context(), `
 			UPDATE users
-			SET full_name = $1, email = $2, role = $3, password_hash = $4, is_active = $5, updated_at = NOW()
-			WHERE id = $6 AND business_id = $7
-		`, req.FullName, req.Email, req.Role, string(hashedPassword), isActive, targetID, bizID)
+			SET username = $1, full_name = $2, email = $3, role = $4, password_hash = $5, is_active = $6, updated_at = NOW()
+			WHERE id = $7 AND business_id = $8
+		`, req.Username, req.FullName, req.Email, req.Role, string(hashedPassword), isActive, targetID, bizID)
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal memperbarui pengguna: " + err.Error()})
 		}
 	} else {
 		_, err = tx.Exec(c.Context(), `
 			UPDATE users
-			SET full_name = $1, email = $2, role = $3, is_active = $4, updated_at = NOW()
-			WHERE id = $5 AND business_id = $6
-		`, req.FullName, req.Email, req.Role, isActive, targetID, bizID)
+			SET username = $1, full_name = $2, email = $3, role = $4, is_active = $5, updated_at = NOW()
+			WHERE id = $6 AND business_id = $7
+		`, req.Username, req.FullName, req.Email, req.Role, isActive, targetID, bizID)
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal memperbarui pengguna: " + err.Error()})
 		}
