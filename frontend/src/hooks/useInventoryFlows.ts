@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
-import { inventoryApi } from '../api/inventory';
-import type { Stocktake, StockTransfer } from '../types/inventory';
+import { useCallback, useState } from "react";
+import { inventoryApi } from "../api/inventory";
+import type { Stocktake, StockTransfer } from "../types/inventory";
 
 export function useInventoryFlows() {
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);

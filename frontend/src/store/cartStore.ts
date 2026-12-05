@@ -1,5 +1,5 @@
-import { create } from 'zustand';
-import type { CartItem, Product } from '../types';
+import { create } from "zustand";
+import type { CartItem, Product } from "../types";
 
 interface CartState {
   items: CartItem[];
@@ -24,12 +24,15 @@ export const useCartStore = create<CartState>((set, get) => ({
         }
         return {
           items: state.items.map((i) =>
-            i.product.id === product.id ? { ...i, quantity: newQty } : i
+            i.product.id === product.id ? { ...i, quantity: newQty } : i,
           ),
         };
       }
       return {
-        items: [...state.items, { product, quantity: Math.min(quantity, product.stock) }],
+        items: [
+          ...state.items,
+          { product, quantity: Math.min(quantity, product.stock) },
+        ],
       };
     });
   },
@@ -62,7 +65,10 @@ export const useCartStore = create<CartState>((set, get) => ({
   },
 
   getSubtotal: () => {
-    return get().items.reduce((acc, item) => acc + item.product.selling_price * item.quantity, 0);
+    return get().items.reduce(
+      (acc, item) => acc + item.product.selling_price * item.quantity,
+      0,
+    );
   },
 
   getTotalItems: () => {

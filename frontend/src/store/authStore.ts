@@ -1,5 +1,5 @@
-import { create } from 'zustand';
-import type { Branch, User } from '../types';
+import { create } from "zustand";
+import type { Branch, User } from "../types";
 
 export interface JwtPayload {
   user_id?: string;
@@ -14,16 +14,16 @@ export interface JwtPayload {
 
 export function parseJwt(token: string): JwtPayload | null {
   try {
-    const parts = token.split('.');
+    const parts = token.split(".");
     if (parts.length !== 3) return null;
     const base64Url = parts[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
     const jsonPayload = decodeURIComponent(
       window
         .atob(base64)
-        .split('')
-        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join(""),
     );
     return JSON.parse(jsonPayload);
   } catch {
@@ -57,9 +57,10 @@ interface AuthState {
   logout: (reason?: string) => void;
 }
 
-const STORAGE_KEY = 'pos_auth_state_v1';
+const STORAGE_KEY = "pos_auth_state_v1";
 
-const getStorage = (rememberMe: boolean) => (rememberMe ? localStorage : sessionStorage);
+const getStorage = (rememberMe: boolean) =>
+  rememberMe ? localStorage : sessionStorage;
 
 const getInitialState = () => {
   try {
@@ -84,7 +85,8 @@ const getInitialState = () => {
             currentBranch: null,
             rememberMe: parsed.rememberMe ?? true,
             lastActiveAt: Date.now(),
-            sessionExpiredReason: 'Sesi login Anda telah berakhir. Silakan masuk kembali.',
+            sessionExpiredReason:
+              "Sesi login Anda telah berakhir. Silakan masuk kembali.",
             isVerifyingSession: false,
           };
         }
@@ -101,7 +103,7 @@ const getInitialState = () => {
       }
     }
   } catch (e) {
-    console.error('Failed to load auth from storage', e);
+    console.error("Failed to load auth from storage", e);
   }
 
   return {
@@ -137,7 +139,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       sessionStorage.removeItem(STORAGE_KEY);
       getStorage(rememberMe).setItem(STORAGE_KEY, JSON.stringify(newState));
     } catch (e) {
-      console.error('Failed to save auth state', e);
+      console.error("Failed to save auth state", e);
     }
 
     set(newState);
@@ -147,7 +149,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     set((state) => {
       const newState = { ...state, currentBranch: branch };
       try {
-        getStorage(state.rememberMe).setItem(STORAGE_KEY, JSON.stringify(newState));
+        getStorage(state.rememberMe).setItem(
+          STORAGE_KEY,
+          JSON.stringify(newState),
+        );
       } catch (e) {
         console.error(e);
       }
@@ -168,9 +173,17 @@ export const useAuthStore = create<AuthState>((set) => ({
         branch = user.branches[0];
       }
 
-      const newState = { ...state, user, token: newToken, currentBranch: branch };
+      const newState = {
+        ...state,
+        user,
+        token: newToken,
+        currentBranch: branch,
+      };
       try {
-        getStorage(state.rememberMe).setItem(STORAGE_KEY, JSON.stringify(newState));
+        getStorage(state.rememberMe).setItem(
+          STORAGE_KEY,
+          JSON.stringify(newState),
+        );
       } catch (e) {
         console.error(e);
       }
@@ -183,7 +196,10 @@ export const useAuthStore = create<AuthState>((set) => ({
       const now = Date.now();
       const updated = { ...state, lastActiveAt: now };
       try {
-        getStorage(state.rememberMe).setItem(STORAGE_KEY, JSON.stringify(updated));
+        getStorage(state.rememberMe).setItem(
+          STORAGE_KEY,
+          JSON.stringify(updated),
+        );
       } catch (e) {
         // ignore storage error
       }

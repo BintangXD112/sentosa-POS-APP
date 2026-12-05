@@ -1,7 +1,7 @@
-import { create } from 'zustand';
+import { create } from "zustand";
 
-export type AccentColor = 'emerald' | 'blue' | 'violet' | 'amber';
-export type ColorMode = 'light' | 'dark';
+export type AccentColor = "emerald" | "blue" | "violet" | "amber";
+export type ColorMode = "light" | "dark";
 
 interface ThemeState {
   colorMode: ColorMode;
@@ -13,52 +13,56 @@ interface ThemeState {
   setCompactMode: (compact: boolean) => void;
 }
 
-const MODE_STORAGE_KEY = 'pos_color_mode';
-const COLOR_STORAGE_KEY = 'pos_accent_color';
-const COMPACT_STORAGE_KEY = 'pos_compact_mode';
+const MODE_STORAGE_KEY = "pos_color_mode";
+const COLOR_STORAGE_KEY = "pos_accent_color";
+const COMPACT_STORAGE_KEY = "pos_compact_mode";
 
 const getInitialMode = (): ColorMode => {
   try {
     const saved = localStorage.getItem(MODE_STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') {
+    if (saved === "light" || saved === "dark") {
       return saved;
     }
   } catch (e) {
-    console.error('Failed to load color mode from storage', e);
+    console.error("Failed to load color mode from storage", e);
   }
-  return 'light';
+  return "light";
 };
 
 const getInitialColor = (): AccentColor => {
   try {
     const saved = localStorage.getItem(COLOR_STORAGE_KEY);
-    if (saved && ['emerald', 'blue', 'violet', 'amber'].includes(saved)) {
+    if (saved && ["emerald", "blue", "violet", "amber"].includes(saved)) {
       return saved as AccentColor;
     }
   } catch (e) {
-    console.error('Failed to load accent color from storage', e);
+    console.error("Failed to load accent color from storage", e);
   }
-  return 'emerald';
+  return "emerald";
 };
 
 const getInitialCompact = (): boolean => {
   try {
-    return localStorage.getItem(COMPACT_STORAGE_KEY) === 'true';
+    return localStorage.getItem(COMPACT_STORAGE_KEY) === "true";
   } catch (e) {
-    console.error('Failed to load compact mode from storage', e);
+    console.error("Failed to load compact mode from storage", e);
     return false;
   }
 };
 
-export const applyThemeToDom = (mode: ColorMode, color: AccentColor, compact: boolean) => {
-  if (typeof document !== 'undefined') {
+export const applyThemeToDom = (
+  mode: ColorMode,
+  color: AccentColor,
+  compact: boolean,
+) => {
+  if (typeof document !== "undefined") {
     const root = document.documentElement;
-    root.setAttribute('data-mode', mode);
-    root.setAttribute('data-theme', color);
+    root.setAttribute("data-mode", mode);
+    root.setAttribute("data-theme", color);
     if (compact) {
-      root.setAttribute('data-compact', 'true');
+      root.setAttribute("data-compact", "true");
     } else {
-      root.removeAttribute('data-compact');
+      root.removeAttribute("data-compact");
     }
   }
 };
@@ -87,7 +91,8 @@ export const useThemeStore = create<ThemeState>((set) => {
     },
     toggleColorMode: () => {
       set((state) => {
-        const nextMode: ColorMode = state.colorMode === 'light' ? 'dark' : 'light';
+        const nextMode: ColorMode =
+          state.colorMode === "light" ? "dark" : "light";
         try {
           localStorage.setItem(MODE_STORAGE_KEY, nextMode);
         } catch (e) {

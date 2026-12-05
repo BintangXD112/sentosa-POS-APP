@@ -3,8 +3,11 @@
 @layer base {
   :root,
   html[data-mode="light"] {
-    --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-sans:
+      "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      sans-serif;
+    --font-mono:
+      "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
     /* Warm Retail Paper surfaces */
     --app-bg: #f6f4ef;
@@ -172,7 +175,7 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-feature-settings: 'tnum' 1;
+    font-feature-settings: "tnum" 1;
     font-variant-numeric: tabular-nums;
   }
 
@@ -237,7 +240,9 @@
   min-height: 44px;
   font-size: 16px;
   scroll-margin-bottom: 6rem;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
 }
 
 @media (min-width: 640px) {
@@ -260,7 +265,9 @@
   font-weight: 600;
   border-radius: 0.5rem;
   min-height: 44px;
-  transition: background-color 150ms ease, transform 100ms ease;
+  transition:
+    background-color 150ms ease,
+    transform 100ms ease;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -282,7 +289,9 @@
   font-weight: 600;
   border-radius: 0.5rem;
   min-height: 44px;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
 }
 
 .btn-secondary:hover:not(:disabled) {

@@ -1,32 +1,40 @@
-import React, { useState } from 'react';
-import { Store, Mail, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
+import React, { useState } from "react";
+import {
+  Store,
+  Mail,
+  ArrowLeft,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 
 interface ForgotPasswordPageProps {
   onBack: () => void;
 }
 
-export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBack }) => {
-  const [email, setEmail] = useState('');
+export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({
+  onBack,
+}) => {
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.includes('@')) {
-      setError('Masukkan alamat email yang valid.');
+    if (!email.includes("@")) {
+      setError("Masukkan alamat email yang valid.");
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/v1/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/v1/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan sistem.');
+      if (!res.ok) throw new Error(data.error || "Terjadi kesalahan sistem.");
       setSent(true);
     } catch (err: any) {
       setError(err.message);
@@ -43,8 +51,12 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBack }
             <Store className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">Sentosa POS</h1>
-            <p className="text-xs text-[var(--text-muted)]">Pemulihan Akses Akun</p>
+            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
+              Sentosa POS
+            </h1>
+            <p className="text-xs text-[var(--text-muted)]">
+              Pemulihan Akses Akun
+            </p>
           </div>
         </div>
 
@@ -55,12 +67,19 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBack }
                 <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-[var(--text-primary)] mb-1.5">Tautan Reset Terkirim</h2>
+                <h2 className="text-base font-bold text-[var(--text-primary)] mb-1.5">
+                  Tautan Reset Terkirim
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Jika email <strong className="font-mono text-[var(--text-primary)]">{email}</strong> terdaftar,
-                  petunjuk pengaturan ulang kata sandi telah dikirim.
+                  Jika email{" "}
+                  <strong className="font-mono text-[var(--text-primary)]">
+                    {email}
+                  </strong>{" "}
+                  terdaftar, petunjuk pengaturan ulang kata sandi telah dikirim.
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)] mt-2 font-mono">Tautan berlaku selama 1 jam.</p>
+                <p className="text-[11px] text-[var(--text-muted)] mt-2 font-mono">
+                  Tautan berlaku selama 1 jam.
+                </p>
               </div>
               <button
                 type="button"
@@ -82,9 +101,12 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBack }
                 <span>Kembali ke Login</span>
               </button>
 
-              <h2 className="text-base font-bold text-[var(--text-primary)] mb-1">Lupa Kata Sandi</h2>
+              <h2 className="text-base font-bold text-[var(--text-primary)] mb-1">
+                Lupa Kata Sandi
+              </h2>
               <p className="text-xs text-[var(--text-muted)] mb-4 leading-relaxed">
-                Masukkan email akun Anda untuk menerima tautan pengaturan ulang kata sandi.
+                Masukkan email akun Anda untuk menerima tautan pengaturan ulang
+                kata sandi.
               </p>
 
               {error && (
@@ -92,18 +114,27 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBack }
                   role="alert"
                   className="mb-4 p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs flex items-start gap-2"
                 >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <AlertCircle
+                    className="w-4 h-4 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
                   <span>{error}</span>
                 </div>
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5" htmlFor="forgot-email">
+                  <label
+                    className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5"
+                    htmlFor="forgot-email"
+                  >
                     Alamat Email Terdaftar
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <Mail
+                      className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
                     <input
                       id="forgot-email"
                       type="email"
@@ -116,8 +147,12 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({ onBack }
                   </div>
                 </div>
 
-                <button type="submit" disabled={loading} className="btn-primary w-full text-sm">
-                  {loading ? 'Mengirim...' : 'Kirim Tautan Reset'}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="btn-primary w-full text-sm"
+                >
+                  {loading ? "Mengirim..." : "Kirim Tautan Reset"}
                 </button>
               </form>
             </>

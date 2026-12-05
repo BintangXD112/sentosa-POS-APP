@@ -1,4 +1,4 @@
-export type Role = 'owner' | 'branch_manager' | 'cashier' | 'inventory_staff';
+export type Role = "owner" | "branch_manager" | "cashier" | "inventory_staff";
 
 export interface Branch {
   id: string;
@@ -82,7 +82,7 @@ export interface SaleDetail {
   payment_method: string;
   amount_paid: number;
   change_due: number;
-  status: 'completed' | 'voided';
+  status: "completed" | "voided";
   notes?: string;
   created_at: string;
   lines: ReceiptLine[];
@@ -153,4 +153,3 @@ export interface Supplier {
   created_at: string;
   total_supplies: number;
 }
-

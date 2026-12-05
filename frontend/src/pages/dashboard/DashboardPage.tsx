@@ -1,60 +1,78 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import {
-  PackageCheck,
-  ArrowRight,
-  AlertCircle,
-  RefreshCw,
-} from 'lucide-react';
-import { apiRequest } from '../../api/client';
-import { useAuthStore } from '../../store/authStore';
-import type { ReportData, SaleSummary } from '../../types';
+import React, { useEffect, useMemo, useState, useCallback } from "react";
+import { PackageCheck, ArrowRight, AlertCircle, RefreshCw } from "lucide-react";
+import { apiRequest } from "../../api/client";
+import { useAuthStore } from "../../store/authStore";
+import type { ReportData, SaleSummary } from "../../types";
 
 const roleContent = {
   owner: {
-    title: 'Ringkasan Bisnis',
-    subtitle: 'Pantau omset penjualan, produk terlaris, dan kinerja kasir di cabang aktif.',
+    title: "Ringkasan Bisnis",
+    subtitle:
+      "Pantau omset penjualan, produk terlaris, dan kinerja kasir di cabang aktif.",
   },
   branch_manager: {
-    title: 'Ringkasan Operasional Cabang',
-    subtitle: 'Pantau penjualan kasir, volume barang keluar, dan aktivitas harian cabang.',
+    title: "Ringkasan Operasional Cabang",
+    subtitle:
+      "Pantau penjualan kasir, volume barang keluar, dan aktivitas harian cabang.",
   },
   cashier: {
-    title: 'Ringkasan Terminal Kasir',
-    subtitle: 'Pantau transaksi selesai dan total item terjual pada periode aktif.',
+    title: "Ringkasan Terminal Kasir",
+    subtitle:
+      "Pantau transaksi selesai dan total item terjual pada periode aktif.",
   },
   inventory_staff: {
-    title: 'Ringkasan Pergerakan Barang',
-    subtitle: 'Pantau volume barang keluar dari penjualan untuk kebutuhan restock.',
+    title: "Ringkasan Pergerakan Barang",
+    subtitle:
+      "Pantau volume barang keluar dari penjualan untuk kebutuhan restock.",
   },
 } as const;
 
 const ranges = [
-  { label: 'Hari ini', days: 1 },
-  { label: '3 hari', days: 3 },
-  { label: '7 hari', days: 7 },
-  { label: '14 hari', days: 14 },
-  { label: '30 hari', days: 30 },
+  { label: "Hari ini", days: 1 },
+  { label: "3 hari", days: 3 },
+  { label: "7 hari", days: 7 },
+  { label: "14 hari", days: 14 },
+  { label: "30 hari", days: 30 },
 ];
 
-export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNavigate }) => {
+export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
+  onNavigate,
+}) => {
   const { user, currentBranch } = useAuthStore();
-  const content = roleContent[user?.role as keyof typeof roleContent] ?? roleContent.cashier;
-  const [selectedRange, setSelectedRange] = useState('7 hari');
+  const content =
+    roleContent[user?.role as keyof typeof roleContent] ?? roleContent.cashier;
+  const [selectedRange, setSelectedRange] = useState("7 hari");
   const [report, setReport] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notifications, setNotifications] = useState<{ low_stock: Array<{ product_id: string; product_name: string; stock: number; minimum: number }>; pending: { purchase_orders: number; incoming_transfers: number; stock_opnames: number } } | null>(null);
+  const [notifications, setNotifications] = useState<{
+    low_stock: Array<{
+      product_id: string;
+      product_name: string;
+      stock: number;
+      minimum: number;
+    }>;
+    pending: {
+      purchase_orders: number;
+      incoming_transfers: number;
+      stock_opnames: number;
+    };
+  } | null>(null);
 
-  const selectedDays = ranges.find((range) => range.label === selectedRange)?.days ?? 7;
+  const selectedDays =
+    ranges.find((range) => range.label === selectedRange)?.days ?? 7;
 
-  const canViewReports = user?.role === 'owner' || user?.role === 'branch_manager';
+  const canViewReports =
+    user?.role === "owner" || user?.role === "branch_manager";
 
   const loadDashboard = useCallback(async () => {
     if (!currentBranch || !user) return;
     setLoading(true);
     setError(null);
     try {
-      apiRequest<typeof notifications>('/notifications').then((res) => setNotifications(res)).catch(() => undefined);
+      apiRequest<typeof notifications>("/notifications")
+        .then((res) => setNotifications(res))
+        .catch(() => undefined);
       const end = new Date();
       const start = new Date(end);
       start.setDate(start.getDate() - (selectedDays - 1));
@@ -62,20 +80,22 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
 
       const toDate = (date: Date) => {
         const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
       };
 
       if (canViewReports) {
         const data = await apiRequest<ReportData>(
-          `/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`
+          `/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`,
         );
         setReport(data);
-      } else if (user.role === 'cashier') {
-        const res = await apiRequest<{ sales: SaleSummary[] }>('/sales?limit=100');
+      } else if (user.role === "cashier") {
+        const res = await apiRequest<{ sales: SaleSummary[] }>(
+          "/sales?limit=100",
+        );
         const completedInRange = (res.sales || []).filter((s) => {
-          if (s.status !== 'completed') return false;
+          if (s.status !== "completed") return false;
           const created = new Date(s.created_at);
           return created >= start && created <= end;
         });
@@ -85,7 +105,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
         let nonCashSales = 0;
         completedInRange.forEach((s) => {
           totalSales += s.total_amount;
-          if (s.payment_method === 'cash') cashSales += s.total_amount;
+          if (s.payment_method === "cash") cashSales += s.total_amount;
           else nonCashSales += s.total_amount;
         });
 
@@ -99,7 +119,8 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
             cash_sales: cashSales,
             non_cash_sales: nonCashSales,
             items_sold: totalOrders,
-            average_order_value: totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0,
+            average_order_value:
+              totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0,
           },
           top_products: [],
           cashier_performance: [],
@@ -122,7 +143,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
         });
       }
     } catch (err: any) {
-      setError(err?.message || 'Gagal memuat ringkasan data dari server.');
+      setError(err?.message || "Gagal memuat ringkasan data dari server.");
       setReport(null);
     } finally {
       setLoading(false);
@@ -134,46 +155,95 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
   }, [loadDashboard]);
 
   const formatIDR = (value: number) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
       maximumFractionDigits: 0,
     }).format(value || 0);
 
   const summary = report?.summary;
-  const paymentTotal = (summary?.cash_sales ?? 0) + (summary?.non_cash_sales ?? 0);
-  const cashPercent = paymentTotal ? Math.round(((summary?.cash_sales ?? 0) / paymentTotal) * 100) : 0;
+  const paymentTotal =
+    (summary?.cash_sales ?? 0) + (summary?.non_cash_sales ?? 0);
+  const cashPercent = paymentTotal
+    ? Math.round(((summary?.cash_sales ?? 0) / paymentTotal) * 100)
+    : 0;
   const topProducts = report?.top_products?.slice(0, 5) ?? [];
-  const maxProductQty = Math.max(...topProducts.map((product) => product.total_qty), 1);
+  const maxProductQty = Math.max(
+    ...topProducts.map((product) => product.total_qty),
+    1,
+  );
   const performers = report?.cashier_performance?.slice(0, 5) ?? [];
-  const maxPerformance = Math.max(...performers.map((person) => person.total_sales), 1);
+  const maxPerformance = Math.max(
+    ...performers.map((person) => person.total_sales),
+    1,
+  );
 
   const quickActions = useMemo(() => {
-    if (user?.role === 'owner') {
+    if (user?.role === "owner") {
       return [
-        { tab: 'pos', label: 'Buka Kasir POS', desc: 'Mulai transaksi penjualan baru' },
-        { tab: 'reports', label: 'Laporan Penjualan', desc: 'Rekapitulasi omset dan cetak PDF' },
-        { tab: 'inventory', label: 'Manajemen Stok', desc: 'Periksa stok barang dan mutasi' },
-        { tab: 'settings', label: 'Pengaturan Toko', desc: 'Kelola cabang dan akun staf' },
+        {
+          tab: "pos",
+          label: "Buka Kasir POS",
+          desc: "Mulai transaksi penjualan baru",
+        },
+        {
+          tab: "reports",
+          label: "Laporan Penjualan",
+          desc: "Rekapitulasi omset dan cetak PDF",
+        },
+        {
+          tab: "inventory",
+          label: "Manajemen Stok",
+          desc: "Periksa stok barang dan mutasi",
+        },
+        {
+          tab: "settings",
+          label: "Pengaturan Toko",
+          desc: "Kelola cabang dan akun staf",
+        },
       ];
     }
-    if (user?.role === 'inventory_staff') {
+    if (user?.role === "inventory_staff") {
       return [
-        { tab: 'inventory', label: 'Inventaris Produk', desc: 'Kelola stok fisik gudang' },
-        { tab: 'suppliers', label: 'Supplier & Pasokan', desc: 'Catat penerimaan barang masuk' },
+        {
+          tab: "inventory",
+          label: "Inventaris Produk",
+          desc: "Kelola stok fisik gudang",
+        },
+        {
+          tab: "suppliers",
+          label: "Supplier & Pasokan",
+          desc: "Catat penerimaan barang masuk",
+        },
       ];
     }
-    if (user?.role === 'cashier') {
+    if (user?.role === "cashier") {
       return [
-        { tab: 'pos', label: 'Kasir Penjualan', desc: 'Buka terminal transaksi' },
-        { tab: 'sales', label: 'Riwayat Transaksi', desc: 'Cari struk dan cetak ulang' },
+        {
+          tab: "pos",
+          label: "Kasir Penjualan",
+          desc: "Buka terminal transaksi",
+        },
+        {
+          tab: "sales",
+          label: "Riwayat Transaksi",
+          desc: "Cari struk dan cetak ulang",
+        },
       ];
     }
     return [
-      { tab: 'pos', label: 'Kasir Penjualan', desc: 'Mulai pesanan kasir' },
-      { tab: 'reports', label: 'Laporan Cabang', desc: 'Lihat rekapitulasi penjualan' },
-      { tab: 'inventory', label: 'Inventaris', desc: 'Pantau ketersediaan barang' },
-      { tab: 'suppliers', label: 'Supplier', desc: 'Penerimaan pasokan baru' },
+      { tab: "pos", label: "Kasir Penjualan", desc: "Mulai pesanan kasir" },
+      {
+        tab: "reports",
+        label: "Laporan Cabang",
+        desc: "Lihat rekapitulasi penjualan",
+      },
+      {
+        tab: "inventory",
+        label: "Inventaris",
+        desc: "Pantau ketersediaan barang",
+      },
+      { tab: "suppliers", label: "Supplier", desc: "Penerimaan pasokan baru" },
     ];
   }, [user?.role]);
 
@@ -183,9 +253,11 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
       <header className="flex flex-col gap-4 border-b border-[var(--line)] pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-mono text-[var(--accent-text)] font-semibold mb-1">
-            {currentBranch ? currentBranch.name : 'Cabang Aktif'}
+            {currentBranch ? currentBranch.name : "Cabang Aktif"}
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">{content.title}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+            {content.title}
+          </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Halo, {user?.full_name}. {content.subtitle}
           </p>
@@ -207,8 +279,8 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
                 onClick={() => setSelectedRange(range.label)}
                 className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                   active
-                    ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? "bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {range.label}
@@ -218,12 +290,45 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
         </div>
       </header>
 
-      {notifications && (notifications.low_stock.length > 0 || Object.values(notifications.pending).some((value) => value > 0)) && (
-        <section className="surface-card rounded-xl p-4 border-l-4 border-[var(--warning)]">
-          <div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-[var(--text-primary)]">Perlu perhatian</h2><p className="text-xs text-[var(--text-secondary)] mt-1">{notifications.low_stock.length} produk stok rendah · {notifications.pending.purchase_orders + notifications.pending.incoming_transfers + notifications.pending.stock_opnames} approval/aktivitas pending</p></div><button type="button" onClick={() => onNavigate('inventory')} className="btn-secondary text-xs">Buka Inventaris</button></div>
-          {notifications.low_stock.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{notifications.low_stock.slice(0, 5).map((item) => <span key={item.product_id} className="text-xs px-2.5 py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)]">{item.product_name}: {item.stock}</span>)}</div>}
-        </section>
-      )}
+      {notifications &&
+        (notifications.low_stock.length > 0 ||
+          Object.values(notifications.pending).some((value) => value > 0)) && (
+          <section className="surface-card rounded-xl p-4 border-l-4 border-[var(--warning)]">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                  Perlu perhatian
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] mt-1">
+                  {notifications.low_stock.length} produk stok rendah ·{" "}
+                  {notifications.pending.purchase_orders +
+                    notifications.pending.incoming_transfers +
+                    notifications.pending.stock_opnames}{" "}
+                  approval/aktivitas pending
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate("inventory")}
+                className="btn-secondary text-xs"
+              >
+                Buka Inventaris
+              </button>
+            </div>
+            {notifications.low_stock.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {notifications.low_stock.slice(0, 5).map((item) => (
+                  <span
+                    key={item.product_id}
+                    className="text-xs px-2.5 py-1 rounded-full bg-[var(--danger-soft)] text-[var(--danger-text)]"
+                  >
+                    {item.product_name}: {item.stock}
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
       {/* Error State (R-27) */}
       {error && (
@@ -232,7 +337,10 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
           className="p-4 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="flex items-start gap-2.5 text-sm">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertCircle
+              className="w-5 h-5 shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
             <div>
               <p className="font-semibold">Gagal memuat ringkasan dashboard</p>
               <p className="text-xs opacity-90 mt-0.5">{error}</p>
@@ -250,7 +358,10 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
       )}
 
       {/* Primary Focal Metric + Operational Ledger Strip */}
-      <section aria-label="Ringkasan angka penjualan" className="grid gap-4 lg:grid-cols-12">
+      <section
+        aria-label="Ringkasan angka penjualan"
+        className="grid gap-4 lg:grid-cols-12"
+      >
         <div className="lg:col-span-5 surface-card rounded-xl p-5 flex flex-col justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -267,7 +378,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
           <div className="mt-5 pt-3 border-t border-[var(--line-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
             <span>Rata-rata per transaksi</span>
             <span className="font-mono font-semibold text-[var(--text-primary)]">
-              {loading ? '...' : formatIDR(summary?.average_order_value ?? 0)}
+              {loading ? "..." : formatIDR(summary?.average_order_value ?? 0)}
             </span>
           </div>
         </div>
@@ -278,9 +389,15 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
               Transaksi Selesai
             </span>
             <p className="mt-2 text-2xl font-bold font-mono text-[var(--text-primary)]">
-              {loading ? '...' : new Intl.NumberFormat('id-ID').format(summary?.total_orders ?? 0)}
+              {loading
+                ? "..."
+                : new Intl.NumberFormat("id-ID").format(
+                    summary?.total_orders ?? 0,
+                  )}
             </p>
-            <span className="mt-2 text-xs text-[var(--text-muted)]">Struk tercetak</span>
+            <span className="mt-2 text-xs text-[var(--text-muted)]">
+              Struk tercetak
+            </span>
           </div>
 
           <div className="py-4 sm:py-0 sm:px-5 flex flex-col justify-between">
@@ -288,9 +405,15 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
               Item Terjual
             </span>
             <p className="mt-2 text-2xl font-bold font-mono text-[var(--text-primary)]">
-              {loading ? '...' : new Intl.NumberFormat('id-ID').format(summary?.items_sold ?? 0)}
+              {loading
+                ? "..."
+                : new Intl.NumberFormat("id-ID").format(
+                    summary?.items_sold ?? 0,
+                  )}
             </p>
-            <span className="mt-2 text-xs text-[var(--text-muted)]">Total unit fisik</span>
+            <span className="mt-2 text-xs text-[var(--text-muted)]">
+              Total unit fisik
+            </span>
           </div>
 
           <div className="pt-4 sm:pt-0 sm:pl-5 flex flex-col justify-between">
@@ -298,7 +421,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
               Porsi Tunai
             </span>
             <p className="mt-2 text-2xl font-bold font-mono text-[var(--accent-text)]">
-              {loading ? '...' : `${cashPercent}%`}
+              {loading ? "..." : `${cashPercent}%`}
             </p>
             <span className="mt-2 text-xs text-[var(--text-muted)]">
               Dari total {formatIDR(paymentTotal)}
@@ -313,16 +436,27 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
         <section className="surface-card rounded-xl p-5">
           <div className="flex items-center justify-between border-b border-[var(--line-subtle)] pb-3 mb-4">
             <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">Produk Paling Banyak Terjual</h2>
-              <p className="text-xs text-[var(--text-muted)]">Berdasarkan kuantitas unit pada periode {selectedRange}</p>
+              <h2 className="text-base font-bold text-[var(--text-primary)]">
+                Produk Paling Banyak Terjual
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Berdasarkan kuantitas unit pada periode {selectedRange}
+              </p>
             </div>
-            {loading && <span className="text-xs font-mono text-[var(--text-muted)]">Memuat...</span>}
+            {loading && (
+              <span className="text-xs font-mono text-[var(--text-muted)]">
+                Memuat...
+              </span>
+            )}
           </div>
 
           {loading ? (
             <div className="space-y-3">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-10 bg-[var(--surface-2)] rounded animate-pulse" />
+                <div
+                  key={i}
+                  className="h-10 bg-[var(--surface-2)] rounded animate-pulse"
+                />
               ))}
             </div>
           ) : topProducts.length > 0 ? (
@@ -334,17 +468,25 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
                       <span className="w-6 h-6 rounded bg-[var(--surface-2)] border border-[var(--line)] text-[var(--text-secondary)] text-xs font-mono font-semibold flex items-center justify-center shrink-0">
                         {idx + 1}
                       </span>
-                      <span className="truncate font-semibold text-[var(--text-primary)]">{product.product_name}</span>
+                      <span className="truncate font-semibold text-[var(--text-primary)]">
+                        {product.product_name}
+                      </span>
                     </div>
                     <div className="text-right shrink-0 font-mono text-xs">
-                      <span className="font-bold text-[var(--accent-text)]">{product.total_qty} unit</span>
-                      <span className="text-[var(--text-muted)] ml-2">{formatIDR(product.total_sales)}</span>
+                      <span className="font-bold text-[var(--accent-text)]">
+                        {product.total_qty} unit
+                      </span>
+                      <span className="text-[var(--text-muted)] ml-2">
+                        {formatIDR(product.total_sales)}
+                      </span>
                     </div>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
                     <div
                       className="h-full rounded-full bg-[var(--accent)]"
-                      style={{ width: `${Math.max((product.total_qty / maxProductQty) * 100, 4)}%` }}
+                      style={{
+                        width: `${Math.max((product.total_qty / maxProductQty) * 100, 4)}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -352,14 +494,19 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
             </div>
           ) : (
             <div className="py-10 px-4 text-center rounded-lg border border-dashed border-[var(--line)]">
-              <PackageCheck className="w-7 h-7 mx-auto mb-2 text-[var(--text-muted)]" aria-hidden="true" />
-              <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada penjualan pada periode ini</p>
+              <PackageCheck
+                className="w-7 h-7 mx-auto mb-2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                Belum ada penjualan pada periode ini
+              </p>
               <p className="text-xs text-[var(--text-muted)] mt-1">
                 Catat transaksi pertama melalui menu Kasir Penjualan.
               </p>
               <button
                 type="button"
-                onClick={() => onNavigate('pos')}
+                onClick={() => onNavigate("pos")}
                 className="btn-primary px-4 text-xs mt-4 inline-flex items-center gap-1.5"
               >
                 <span>Buka Kasir</span>
@@ -372,8 +519,12 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
         <section className="surface-card rounded-xl p-5 flex flex-col justify-between">
           <div>
             <div className="border-b border-[var(--line-subtle)] pb-3 mb-4">
-              <h2 className="text-base font-bold text-[var(--text-primary)]">Proporsi Tunai vs Non-Tunai</h2>
-              <p className="text-xs text-[var(--text-muted)]">Komposisi metode pembayaran cabang</p>
+              <h2 className="text-base font-bold text-[var(--text-primary)]">
+                Proporsi Tunai vs Non-Tunai
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Komposisi metode pembayaran cabang
+              </p>
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-5 py-2">
@@ -385,24 +536,40 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
                 }}
               >
                 <div className="grid size-20 place-items-center rounded-full bg-[var(--surface-1)] border border-[var(--line)]">
-                  <span className="text-lg font-bold text-[var(--text-primary)] font-mono">{cashPercent}%</span>
-                  <span className="text-[10px] font-mono text-[var(--text-muted)] -mt-1">TUNAI</span>
+                  <span className="text-lg font-bold text-[var(--text-primary)] font-mono">
+                    {cashPercent}%
+                  </span>
+                  <span className="text-[10px] font-mono text-[var(--text-muted)] -mt-1">
+                    TUNAI
+                  </span>
                 </div>
               </div>
 
               <div className="flex flex-col gap-2.5 text-xs w-full">
                 <div className="flex items-center justify-between p-2.5 rounded-lg surface-inset">
                   <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-sm bg-[var(--accent)] shrink-0" aria-hidden="true" />
-                    <span className="font-medium text-[var(--text-secondary)]">Tunai (Cash)</span>
+                    <span
+                      className="w-3 h-3 rounded-sm bg-[var(--accent)] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="font-medium text-[var(--text-secondary)]">
+                      Tunai (Cash)
+                    </span>
                   </div>
-                  <strong className="text-[var(--text-primary)] font-mono">{formatIDR(summary?.cash_sales ?? 0)}</strong>
+                  <strong className="text-[var(--text-primary)] font-mono">
+                    {formatIDR(summary?.cash_sales ?? 0)}
+                  </strong>
                 </div>
 
                 <div className="flex items-center justify-between p-2.5 rounded-lg surface-inset">
                   <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-sm bg-[var(--info)] shrink-0" aria-hidden="true" />
-                    <span className="font-medium text-[var(--text-secondary)]">Non-Tunai (QRIS/Debit)</span>
+                    <span
+                      className="w-3 h-3 rounded-sm bg-[var(--info)] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="font-medium text-[var(--text-secondary)]">
+                      Non-Tunai (QRIS/Debit)
+                    </span>
                   </div>
                   <strong className="text-[var(--text-primary)] font-mono">
                     {formatIDR(summary?.non_cash_sales ?? 0)}
@@ -423,7 +590,9 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
 
       {/* Quick Actions */}
       <section className="surface-card rounded-xl p-5">
-        <h2 className="text-base font-bold text-[var(--text-primary)] mb-3">Akses Cepat</h2>
+        <h2 className="text-base font-bold text-[var(--text-primary)] mb-3">
+          Akses Cepat
+        </h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {quickActions.map(({ tab, label, desc }) => (
             <button
@@ -433,7 +602,9 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
               className="min-h-[64px] p-3.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] border border-[var(--line)] text-left transition-colors group"
             >
               <div className="flex items-center justify-between mb-1">
-                <span className="text-sm font-semibold text-[var(--text-primary)]">{label}</span>
+                <span className="text-sm font-semibold text-[var(--text-primary)]">
+                  {label}
+                </span>
                 <ArrowRight
                   className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-text)] transition-colors"
                   aria-hidden="true"
@@ -446,27 +617,42 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
       </section>
 
       {/* Cashier Leaderboard (Owner only when data exists) */}
-      {user?.role === 'owner' && performers.length > 0 && (
+      {user?.role === "owner" && performers.length > 0 && (
         <section className="surface-card rounded-xl p-5">
           <div className="border-b border-[var(--line-subtle)] pb-3 mb-4">
-            <h2 className="text-base font-bold text-[var(--text-primary)]">Kinerja Kasir</h2>
-            <p className="text-xs text-[var(--text-muted)]">Kontribusi omset per petugas kasir pada periode {selectedRange}</p>
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
+              Kinerja Kasir
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Kontribusi omset per petugas kasir pada periode {selectedRange}
+            </p>
           </div>
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {performers.map((person) => (
-              <div key={person.cashier_name} className="p-3.5 surface-inset rounded-lg">
+              <div
+                key={person.cashier_name}
+                className="p-3.5 surface-inset rounded-lg"
+              >
                 <div className="flex justify-between items-baseline mb-2 text-xs">
-                  <span className="font-semibold text-[var(--text-primary)] truncate">{person.cashier_name}</span>
-                  <span className="font-mono font-bold text-[var(--accent-text)]">{formatIDR(person.total_sales)}</span>
+                  <span className="font-semibold text-[var(--text-primary)] truncate">
+                    {person.cashier_name}
+                  </span>
+                  <span className="font-mono font-bold text-[var(--accent-text)]">
+                    {formatIDR(person.total_sales)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-[11px] text-[var(--text-muted)] mb-2 font-mono">
                   <span>{person.total_orders} transaksi</span>
-                  <span>{Math.round((person.total_sales / maxPerformance) * 100)}%</span>
+                  <span>
+                    {Math.round((person.total_sales / maxPerformance) * 100)}%
+                  </span>
                 </div>
                 <div className="h-1.5 rounded-full bg-[var(--surface-3)]">
                   <div
                     className="h-full rounded-full bg-[var(--accent)]"
-                    style={{ width: `${Math.max((person.total_sales / maxPerformance) * 100, 4)}%` }}
+                    style={{
+                      width: `${Math.max((person.total_sales / maxPerformance) * 100, 4)}%`,
+                    }}
                   />
                 </div>
               </div>

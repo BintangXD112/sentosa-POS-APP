@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Eye,
   Printer,
@@ -11,16 +11,16 @@ import {
   ChevronRight,
   AlertCircle,
   RefreshCw,
-} from 'lucide-react';
-import { apiRequest } from '../../api/client';
-import { useAuthStore } from '../../store/authStore';
-import { exportTransactionsListPdf } from '../../utils/pdfExport';
-import type { SaleDetail, SaleSummary } from '../../types';
+} from "lucide-react";
+import { apiRequest } from "../../api/client";
+import { useAuthStore } from "../../store/authStore";
+import { exportTransactionsListPdf } from "../../utils/pdfExport";
+import type { SaleDetail, SaleSummary } from "../../types";
 
 export const SalesHistoryPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [sales, setSales] = useState<SaleSummary[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 12;
   const [loading, setLoading] = useState(false);
@@ -30,22 +30,24 @@ export const SalesHistoryPage: React.FC = () => {
   const [voidTarget, setVoidTarget] = useState<SaleSummary | null>(null);
   const [voidLoading, setVoidLoading] = useState(false);
   const [voidError, setVoidError] = useState<string | null>(null);
-  const [refundReason, setRefundReason] = useState('');
-  const [returnReason, setReturnReason] = useState('');
+  const [refundReason, setRefundReason] = useState("");
+  const [returnReason, setReturnReason] = useState("");
   const [returnQty, setReturnQty] = useState<Record<string, number>>({});
   const [returnSaving, setReturnSaving] = useState(false);
 
-  const canVoid = user?.role === 'owner' || user?.role === 'branch_manager';
+  const canVoid = user?.role === "owner" || user?.role === "branch_manager";
 
   const loadSales = useCallback(async () => {
     if (!currentBranch) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await apiRequest<{ sales: SaleSummary[] }>('/sales?limit=100');
+      const res = await apiRequest<{ sales: SaleSummary[] }>(
+        "/sales?limit=100",
+      );
       setSales(res.sales || []);
     } catch (e: any) {
-      setError(e?.message || 'Gagal memuat riwayat transaksi.');
+      setError(e?.message || "Gagal memuat riwayat transaksi.");
     } finally {
       setLoading(false);
     }
@@ -57,26 +59,32 @@ export const SalesHistoryPage: React.FC = () => {
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         setSelectedSale(null);
         setVoidTarget(null);
-        setRefundReason('');
+        setRefundReason("");
       }
     };
-    window.addEventListener('keydown', handleEsc);
-    return () => window.removeEventListener('keydown', handleEsc);
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
   }, []);
 
   const filteredSales = sales.filter((sale) => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return true;
-    return [sale.receipt_number, sale.cashier_name, sale.payment_method, sale.status].some((value) =>
-      value?.toLowerCase().includes(query)
-    );
+    return [
+      sale.receipt_number,
+      sale.cashier_name,
+      sale.payment_method,
+      sale.status,
+    ].some((value) => value?.toLowerCase().includes(query));
   });
 
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / pageSize));
-  const paginatedSales = filteredSales.slice((page - 1) * pageSize, page * pageSize);
+  const paginatedSales = filteredSales.slice(
+    (page - 1) * pageSize,
+    page * pageSize,
+  );
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
@@ -86,13 +94,43 @@ export const SalesHistoryPage: React.FC = () => {
     try {
       const res = await apiRequest<SaleDetail>(`/sales/${id}`);
       setSelectedSale(res);
-      setReturnQty(Object.fromEntries((res.lines || []).map((line) => [line.sale_line_id || line.product_id, 0])));
+      setReturnQty(
+        Object.fromEntries(
+          (res.lines || []).map((line) => [
+            line.sale_line_id || line.product_id,
+            0,
+          ]),
+        ),
+      );
     } catch (e) {
       console.error(e);
     }
   };
 
-  const submitPartialReturn = async () => { if (!selectedSale || !returnReason.trim()) return; const items = selectedSale.lines.map((line) => ({ sale_line_id: line.sale_line_id, quantity: returnQty[line.sale_line_id || line.product_id] || 0 })).filter((item) => item.sale_line_id && item.quantity > 0); if (!items.length) return; setReturnSaving(true); try { await apiRequest(`/sales/${selectedSale.id}/return`, { method: 'POST', body: JSON.stringify({ reason: returnReason.trim(), items }) }); setSelectedSale(null); setReturnReason(''); loadSales(); } catch (err: any) { setVoidError(err?.message || 'Gagal memproses retur.'); } finally { setReturnSaving(false); } };
+  const submitPartialReturn = async () => {
+    if (!selectedSale || !returnReason.trim()) return;
+    const items = selectedSale.lines
+      .map((line) => ({
+        sale_line_id: line.sale_line_id,
+        quantity: returnQty[line.sale_line_id || line.product_id] || 0,
+      }))
+      .filter((item) => item.sale_line_id && item.quantity > 0);
+    if (!items.length) return;
+    setReturnSaving(true);
+    try {
+      await apiRequest(`/sales/${selectedSale.id}/return`, {
+        method: "POST",
+        body: JSON.stringify({ reason: returnReason.trim(), items }),
+      });
+      setSelectedSale(null);
+      setReturnReason("");
+      loadSales();
+    } catch (err: any) {
+      setVoidError(err?.message || "Gagal memproses retur.");
+    } finally {
+      setReturnSaving(false);
+    }
+  };
 
   const executeVoid = async () => {
     if (!voidTarget) return;
@@ -100,26 +138,29 @@ export const SalesHistoryPage: React.FC = () => {
     setVoidError(null);
     try {
       if (!refundReason.trim()) {
-        setVoidError('Alasan refund wajib diisi.');
+        setVoidError("Alasan refund wajib diisi.");
         setVoidLoading(false);
         return;
       }
-      await apiRequest(`/sales/${voidTarget.id}/refund`, { method: 'POST', body: JSON.stringify({ reason: refundReason.trim() }) });
+      await apiRequest(`/sales/${voidTarget.id}/refund`, {
+        method: "POST",
+        body: JSON.stringify({ reason: refundReason.trim() }),
+      });
       setVoidTarget(null);
-      setRefundReason('');
+      setRefundReason("");
       loadSales();
       if (selectedSale?.id === voidTarget.id) setSelectedSale(null);
     } catch (err: any) {
-      setVoidError(err?.message || 'Gagal membatalkan transaksi.');
+      setVoidError(err?.message || "Gagal membatalkan transaksi.");
     } finally {
       setVoidLoading(false);
     }
   };
 
   const formatIDR = (val: number) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
       maximumFractionDigits: 0,
     }).format(val || 0);
 
@@ -128,9 +169,11 @@ export const SalesHistoryPage: React.FC = () => {
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
           <p className="text-xs font-mono text-[var(--accent-text)] font-semibold mb-1">
-            {currentBranch?.name || 'Cabang Aktif'}
+            {currentBranch?.name || "Cabang Aktif"}
           </p>
-          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Riwayat Transaksi</h1>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+            Riwayat Transaksi
+          </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-0.5">
             Inspeksi struk, cetak ulang, atau pembatalan transaksi (void).
           </p>
@@ -187,7 +230,11 @@ export const SalesHistoryPage: React.FC = () => {
             <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
-          <button type="button" onClick={loadSales} className="btn-secondary px-3 text-xs flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={loadSales}
+            className="btn-secondary px-3 text-xs flex items-center gap-1.5"
+          >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Coba Lagi</span>
           </button>
@@ -197,50 +244,66 @@ export const SalesHistoryPage: React.FC = () => {
       {/* Mobile Card List */}
       <div className="md:hidden space-y-3">
         {loading ? (
-          [...Array(4)].map((_, i) => <div key={i} className="h-32 surface-card rounded-xl animate-pulse" />)
+          [...Array(4)].map((_, i) => (
+            <div
+              key={i}
+              className="h-32 surface-card rounded-xl animate-pulse"
+            />
+          ))
         ) : paginatedSales.length === 0 ? (
           <div className="surface-card rounded-xl p-8 text-center text-[var(--text-muted)]">
-            <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada riwayat transaksi</p>
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              Belum ada riwayat transaksi
+            </p>
             <p className="text-xs mt-1">
               {searchQuery
-                ? 'Tidak ada transaksi yang cocok dengan pencarian Anda.'
-                : 'Transaksi yang diselesaikan di kasir akan muncul di sini.'}
+                ? "Tidak ada transaksi yang cocok dengan pencarian Anda."
+                : "Transaksi yang diselesaikan di kasir akan muncul di sini."}
             </p>
           </div>
         ) : (
           paginatedSales.map((s) => {
-            const isVoid = s.status === 'voided';
+            const isVoid = s.status === "voided";
             return (
-              <article key={s.id} className="surface-card rounded-xl p-4 space-y-3">
+              <article
+                key={s.id}
+                className="surface-card rounded-xl p-4 space-y-3"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-mono text-sm font-bold text-[var(--text-primary)] truncate">{s.receipt_number}</p>
+                    <p className="font-mono text-sm font-bold text-[var(--text-primary)] truncate">
+                      {s.receipt_number}
+                    </p>
                     <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                      {new Date(s.created_at).toLocaleString('id-ID', {
-                        day: '2-digit',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}{' '}
-                      · {s.cashier_name || '-'}
+                      {new Date(s.created_at).toLocaleString("id-ID", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}{" "}
+                      · {s.cashier_name || "-"}
                     </p>
                   </div>
                   <span
                     className={`inline-block px-2 py-0.5 rounded text-xs font-semibold border shrink-0 ${
                       isVoid
-                        ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
-                        : 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]'
+                        ? "bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]"
+                        : "bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]"
                     }`}
                   >
-                    {isVoid ? 'Void' : 'Selesai'}
+                    {isVoid ? "Void" : "Selesai"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-[var(--line-subtle)]">
-                  <span className="font-mono text-xs uppercase text-[var(--text-secondary)]">{s.payment_method}</span>
+                  <span className="font-mono text-xs uppercase text-[var(--text-secondary)]">
+                    {s.payment_method}
+                  </span>
                   <span
                     className={`font-mono text-base font-bold ${
-                      isVoid ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
+                      isVoid
+                        ? "line-through text-[var(--text-muted)]"
+                        : "text-[var(--text-primary)]"
                     }`}
                   >
                     {formatIDR(s.total_amount)}
@@ -302,32 +365,42 @@ export const SalesHistoryPage: React.FC = () => {
                 ))
               ) : paginatedSales.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-[var(--text-muted)]">
-                    <p className="text-sm font-semibold text-[var(--text-primary)]">Belum ada riwayat transaksi</p>
+                  <td
+                    colSpan={7}
+                    className="py-12 text-center text-[var(--text-muted)]"
+                  >
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
+                      Belum ada riwayat transaksi
+                    </p>
                     <p className="text-xs mt-1">
                       {searchQuery
-                        ? 'Tidak ada transaksi yang cocok dengan pencarian Anda.'
-                        : 'Transaksi yang diselesaikan di kasir akan muncul di sini.'}
+                        ? "Tidak ada transaksi yang cocok dengan pencarian Anda."
+                        : "Transaksi yang diselesaikan di kasir akan muncul di sini."}
                     </p>
                   </td>
                 </tr>
               ) : (
                 paginatedSales.map((s) => {
-                  const isVoid = s.status === 'voided';
+                  const isVoid = s.status === "voided";
                   return (
-                    <tr key={s.id} className="hover:bg-[var(--surface-2)] transition-colors">
+                    <tr
+                      key={s.id}
+                      className="hover:bg-[var(--surface-2)] transition-colors"
+                    >
                       <td className="py-3 px-4 font-mono font-semibold text-[var(--text-primary)] whitespace-nowrap">
                         {s.receipt_number}
                       </td>
                       <td className="py-3 px-4 text-xs text-[var(--text-secondary)] whitespace-nowrap">
-                        {new Date(s.created_at).toLocaleString('id-ID', {
-                          day: '2-digit',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
+                        {new Date(s.created_at).toLocaleString("id-ID", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
                         })}
                       </td>
-                      <td className="py-3 px-4 text-[var(--text-primary)]">{s.cashier_name || '-'}</td>
+                      <td className="py-3 px-4 text-[var(--text-primary)]">
+                        {s.cashier_name || "-"}
+                      </td>
                       <td className="py-3 px-4 font-mono text-xs uppercase text-[var(--text-secondary)]">
                         {s.payment_method}
                       </td>
@@ -335,16 +408,18 @@ export const SalesHistoryPage: React.FC = () => {
                         <span
                           className={`inline-block px-2 py-0.5 rounded text-xs font-semibold border ${
                             isVoid
-                              ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
-                              : 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]'
+                              ? "bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]"
+                              : "bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent-border)]"
                           }`}
                         >
-                          {isVoid ? 'Void' : 'Selesai'}
+                          {isVoid ? "Void" : "Selesai"}
                         </span>
                       </td>
                       <td
                         className={`py-3 px-4 text-right font-mono font-bold whitespace-nowrap ${
-                          isVoid ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
+                          isVoid
+                            ? "line-through text-[var(--text-muted)]"
+                            : "text-[var(--text-primary)]"
                         }`}
                       >
                         {formatIDR(s.total_amount)}
@@ -365,7 +440,7 @@ export const SalesHistoryPage: React.FC = () => {
                               onClick={() => {
                                 setVoidTarget(s);
                                 setVoidError(null);
-                                setRefundReason('');
+                                setRefundReason("");
                               }}
                               aria-label={`Batalkan transaksi ${s.receipt_number}`}
                               className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
@@ -427,7 +502,10 @@ export const SalesHistoryPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
-              <h2 id="sale-detail-title" className="text-sm font-bold text-[var(--text-primary)]">
+              <h2
+                id="sale-detail-title"
+                className="text-sm font-bold text-[var(--text-primary)]"
+              >
                 Detail Struk
               </h2>
               <button
@@ -440,11 +518,18 @@ export const SalesHistoryPage: React.FC = () => {
               </button>
             </div>
 
-            <div id="printable-receipt" className="p-5 bg-white text-zinc-900 font-mono text-xs space-y-3 max-h-[65vh] overflow-y-auto">
+            <div
+              id="printable-receipt"
+              className="p-5 bg-white text-zinc-900 font-mono text-xs space-y-3 max-h-[65vh] overflow-y-auto"
+            >
               <div className="text-center border-b border-dashed border-zinc-300 pb-3">
-                <p className="font-bold text-sm">{user?.business_name || 'Sentosa POS'}</p>
+                <p className="font-bold text-sm">
+                  {user?.business_name || "Sentosa POS"}
+                </p>
                 <p>{selectedSale.branch_name}</p>
-                <p className="text-[11px] text-zinc-600 mt-1">{selectedSale.receipt_number}</p>
+                <p className="text-[11px] text-zinc-600 mt-1">
+                  {selectedSale.receipt_number}
+                </p>
               </div>
               <div className="space-y-1.5 border-b border-dashed border-zinc-300 pb-3">
                 {selectedSale.lines.map((line, i) => (
@@ -455,7 +540,9 @@ export const SalesHistoryPage: React.FC = () => {
                         {line.quantity} x {formatIDR(line.unit_price)}
                       </p>
                     </div>
-                    <span className="font-semibold shrink-0">{formatIDR(line.subtotal)}</span>
+                    <span className="font-semibold shrink-0">
+                      {formatIDR(line.subtotal)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -465,7 +552,9 @@ export const SalesHistoryPage: React.FC = () => {
                   <span>{formatIDR(selectedSale.total_amount)}</span>
                 </div>
                 <div className="flex justify-between text-zinc-700">
-                  <span>Bayar ({selectedSale.payment_method.toUpperCase()})</span>
+                  <span>
+                    Bayar ({selectedSale.payment_method.toUpperCase()})
+                  </span>
                   <span>{formatIDR(selectedSale.amount_paid)}</span>
                 </div>
                 <div className="flex justify-between text-zinc-700">
@@ -476,12 +565,53 @@ export const SalesHistoryPage: React.FC = () => {
             </div>
 
             <div className="p-4 border-t border-[var(--line)] flex gap-2">
-              {canVoid && selectedSale.status === 'completed' && (
+              {canVoid && selectedSale.status === "completed" && (
                 <div className="w-full space-y-2 border-b border-[var(--line)] pb-3 mb-1">
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">Retur sebagian</p>
-                  {selectedSale.lines.map((line) => <div key={line.sale_line_id || line.product_id} className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{line.product_name} (maks. {line.quantity})</span><input type="number" min="0" max={line.quantity} value={returnQty[line.sale_line_id || line.product_id] || 0} onChange={(e) => setReturnQty({ ...returnQty, [line.sale_line_id || line.product_id]: Math.min(line.quantity, Number(e.target.value)) })} className="input-field w-20 text-xs" /></div>)}
-                  <input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} className="input-field w-full text-xs" placeholder="Alasan retur" />
-                  <button type="button" disabled={returnSaving} onClick={submitPartialReturn} className="btn-secondary w-full text-xs">{returnSaving ? 'Memproses...' : 'Proses Retur Terpilih'}</button>
+                  <p className="text-xs font-semibold text-[var(--text-primary)]">
+                    Retur sebagian
+                  </p>
+                  {selectedSale.lines.map((line) => (
+                    <div
+                      key={line.sale_line_id || line.product_id}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="truncate">
+                        {line.product_name} (maks. {line.quantity})
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={line.quantity}
+                        value={
+                          returnQty[line.sale_line_id || line.product_id] || 0
+                        }
+                        onChange={(e) =>
+                          setReturnQty({
+                            ...returnQty,
+                            [line.sale_line_id || line.product_id]: Math.min(
+                              line.quantity,
+                              Number(e.target.value),
+                            ),
+                          })
+                        }
+                        className="input-field w-20 text-xs"
+                      />
+                    </div>
+                  ))}
+                  <input
+                    value={returnReason}
+                    onChange={(e) => setReturnReason(e.target.value)}
+                    className="input-field w-full text-xs"
+                    placeholder="Alasan retur"
+                  />
+                  <button
+                    type="button"
+                    disabled={returnSaving}
+                    onClick={submitPartialReturn}
+                    className="btn-secondary w-full text-xs"
+                  >
+                    {returnSaving ? "Memproses..." : "Proses Retur Terpilih"}
+                  </button>
                 </div>
               )}
               <button
@@ -515,16 +645,37 @@ export const SalesHistoryPage: React.FC = () => {
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <h2 id="void-modal-title" className="text-base font-bold text-[var(--text-primary)]">
+                <h2
+                  id="void-modal-title"
+                  className="text-base font-bold text-[var(--text-primary)]"
+                >
                   Proses Refund?
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  Struk <strong className="font-mono">{voidTarget.receipt_number}</strong> senilai{' '}
-                  <strong className="font-mono">{formatIDR(voidTarget.total_amount)}</strong> akan direfund dan stok
-                  produk dikembalikan.
+                  Struk{" "}
+                  <strong className="font-mono">
+                    {voidTarget.receipt_number}
+                  </strong>{" "}
+                  senilai{" "}
+                  <strong className="font-mono">
+                    {formatIDR(voidTarget.total_amount)}
+                  </strong>{" "}
+                  akan direfund dan stok produk dikembalikan.
                 </p>
-                <label htmlFor="refund-reason" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">Alasan refund</label>
-                <textarea id="refund-reason" value={refundReason} onChange={(e) => setRefundReason(e.target.value)} rows={3} className="input-field w-full text-sm" placeholder="Contoh: barang rusak atau pesanan dibatalkan" />
+                <label
+                  htmlFor="refund-reason"
+                  className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                >
+                  Alasan refund
+                </label>
+                <textarea
+                  id="refund-reason"
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  rows={3}
+                  className="input-field w-full text-sm"
+                  placeholder="Contoh: barang rusak atau pesanan dibatalkan"
+                />
               </div>
             </div>
 
@@ -538,7 +689,11 @@ export const SalesHistoryPage: React.FC = () => {
             )}
 
             <div className="flex gap-2 pt-1">
-              <button type="button" onClick={() => setVoidTarget(null)} className="btn-secondary flex-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setVoidTarget(null)}
+                className="btn-secondary flex-1 text-xs"
+              >
                 Batal
               </button>
               <button
@@ -547,7 +702,7 @@ export const SalesHistoryPage: React.FC = () => {
                 onClick={executeVoid}
                 className="min-h-[44px] flex-1 rounded-lg bg-[var(--danger)] text-white font-semibold text-xs px-4"
               >
-                {voidLoading ? 'Memproses...' : 'Ya, Proses Refund'}
+                {voidLoading ? "Memproses..." : "Ya, Proses Refund"}
               </button>
             </div>
           </div>

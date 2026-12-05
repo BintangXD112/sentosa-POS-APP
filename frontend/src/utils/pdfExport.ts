@@ -1,31 +1,31 @@
-import type { ReportData, SaleSummary } from '../types';
+import type { ReportData, SaleSummary } from "../types";
 
 export const formatIDR = (val: number) => {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
     maximumFractionDigits: 0,
   }).format(val || 0);
 };
 
 export const formatDateID = (dateStr?: string | Date) => {
   const d = dateStr ? new Date(dateStr) : new Date();
-  return d.toLocaleDateString('id-ID', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
+  return d.toLocaleDateString("id-ID", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
   });
 };
 
 export const formatDateTimeID = (dateStr?: string | Date) => {
   const d = dateStr ? new Date(dateStr) : new Date();
-  return d.toLocaleDateString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+  return d.toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 };
 
@@ -371,16 +371,16 @@ function triggerPrintWindow(title: string, bodyContent: string) {
 </body>
 </html>`;
 
-  const printWindow = window.open('', '_blank', 'width=950,height=800');
+  const printWindow = window.open("", "_blank", "width=950,height=800");
   if (!printWindow) {
     // Popup fallback via hidden iframe
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
     document.body.appendChild(iframe);
     const doc = iframe.contentWindow?.document;
     if (doc) {
@@ -409,10 +409,16 @@ export function exportSalesReportPdf(params: {
   data: ReportData;
   branchName?: string;
   businessName?: string;
-  dateRange: 'today' | '7days' | '30days';
+  dateRange: "today" | "7days" | "30days";
   userName?: string;
 }) {
-  const { data, branchName = 'Cabang Sentosa', businessName = 'Sentosa Retail Group', dateRange, userName = 'Kasir / Petugas' } = params;
+  const {
+    data,
+    branchName = "Cabang Sentosa",
+    businessName = "Sentosa Retail Group",
+    dateRange,
+    userName = "Kasir / Petugas",
+  } = params;
   const summary = data.summary || {
     total_sales: 0,
     total_orders: 0,
@@ -423,39 +429,47 @@ export function exportSalesReportPdf(params: {
   };
 
   const periodLabel = {
-    today: 'Hari Ini (' + formatDateID() + ')',
-    '7days': '7 Hari Terakhir (Hingga ' + formatDateID() + ')',
-    '30days': '30 Hari Terakhir (Hingga ' + formatDateID() + ')',
+    today: "Hari Ini (" + formatDateID() + ")",
+    "7days": "7 Hari Terakhir (Hingga " + formatDateID() + ")",
+    "30days": "30 Hari Terakhir (Hingga " + formatDateID() + ")",
   }[dateRange];
 
-  const cashPct = summary.total_sales > 0 ? Math.round((summary.cash_sales / summary.total_sales) * 100) : 0;
+  const cashPct =
+    summary.total_sales > 0
+      ? Math.round((summary.cash_sales / summary.total_sales) * 100)
+      : 0;
   const nonCashPct = summary.total_sales > 0 ? 100 - cashPct : 0;
 
   const topProductsRows = (data.top_products || [])
     .map((prod, idx) => {
-      const sharePct = summary.total_sales > 0 ? Math.round((prod.total_sales / summary.total_sales) * 100) : 0;
+      const sharePct =
+        summary.total_sales > 0
+          ? Math.round((prod.total_sales / summary.total_sales) * 100)
+          : 0;
       return `
       <tr>
         <td class="text-center font-mono"><strong>#${idx + 1}</strong></td>
         <td><strong>${prod.product_name}</strong></td>
-        <td class="text-center font-mono">${prod.total_qty.toLocaleString('id-ID')} unit</td>
+        <td class="text-center font-mono">${prod.total_qty.toLocaleString("id-ID")} unit</td>
         <td class="text-right font-mono">${formatIDR(prod.total_sales)}</td>
         <td class="text-center font-mono">${sharePct}%</td>
       </tr>
     `;
     })
-    .join('');
+    .join("");
 
   const cashiersRows = (data.cashier_performance || [])
-    .map((c, idx) => `
+    .map(
+      (c, idx) => `
       <tr>
         <td class="text-center font-mono">${idx + 1}</td>
         <td><strong>${c.cashier_name}</strong></td>
-        <td class="text-center font-mono">${c.total_orders.toLocaleString('id-ID')} struk</td>
+        <td class="text-center font-mono">${c.total_orders.toLocaleString("id-ID")} struk</td>
         <td class="text-right font-mono">${formatIDR(c.total_sales)}</td>
       </tr>
-    `)
-    .join('');
+    `,
+    )
+    .join("");
 
   const body = `
     <div class="header">
@@ -580,7 +594,10 @@ export function exportSalesReportPdf(params: {
     </div>
   `;
 
-  triggerPrintWindow(`Laporan_Penjualan_${branchName.replace(/\s+/g, '_')}_${dateRange}`, body);
+  triggerPrintWindow(
+    `Laporan_Penjualan_${branchName.replace(/\s+/g, "_")}_${dateRange}`,
+    body,
+  );
 }
 
 /**
@@ -592,24 +609,29 @@ export function exportTransactionsListPdf(params: {
   businessName?: string;
   userName?: string;
 }) {
-  const { sales, branchName = 'Cabang Sentosa', businessName = 'Sentosa Retail Group', userName = 'Kasir / Petugas' } = params;
+  const {
+    sales,
+    branchName = "Cabang Sentosa",
+    businessName = "Sentosa Retail Group",
+    userName = "Kasir / Petugas",
+  } = params;
 
   let totalCompletedAmount = 0;
   let totalCompletedCount = 0;
   let totalVoidCount = 0;
 
   sales.forEach((s) => {
-    if (s.status === 'completed') {
+    if (s.status === "completed") {
       totalCompletedAmount += s.total_amount;
       totalCompletedCount++;
-    } else if (s.status === 'voided') {
+    } else if (s.status === "voided") {
       totalVoidCount++;
     }
   });
 
   const rows = sales
     .map((s, idx) => {
-      const isVoid = s.status === 'voided';
+      const isVoid = s.status === "voided";
       const statusBadge = isVoid
         ? `<span class="tag tag-danger">Dibatalkan (Void)</span>`
         : `<span class="tag tag-success">Selesai</span>`;
@@ -619,16 +641,16 @@ export function exportTransactionsListPdf(params: {
         <td class="text-center font-mono">${idx + 1}</td>
         <td class="font-mono"><strong>${s.receipt_number}</strong></td>
         <td>${formatDateTimeID(s.created_at)}</td>
-        <td>${s.cashier_name || '-'}</td>
+        <td>${s.cashier_name || "-"}</td>
         <td class="text-center"><span class="tag tag-blue">${s.payment_method.toUpperCase()}</span></td>
         <td class="text-center">${statusBadge}</td>
-        <td class="text-right font-mono" style="${isVoid ? 'text-decoration: line-through; color: #94a3b8;' : 'font-weight: 700; color: #059669;'}">
+        <td class="text-right font-mono" style="${isVoid ? "text-decoration: line-through; color: #94a3b8;" : "font-weight: 700; color: #059669;"}">
           ${formatIDR(s.total_amount)}
         </td>
       </tr>
     `;
     })
-    .join('');
+    .join("");
 
   const body = `
     <div class="header">
@@ -726,7 +748,10 @@ export function exportTransactionsListPdf(params: {
     </div>
   `;
 
-  triggerPrintWindow(`Laporan_Transaksi_${branchName.replace(/\s+/g, '_')}`, body);
+  triggerPrintWindow(
+    `Laporan_Transaksi_${branchName.replace(/\s+/g, "_")}`,
+    body,
+  );
 }
 
 /**
@@ -746,7 +771,12 @@ export function exportInventoryReportPdf(params: {
   businessName?: string;
   userName?: string;
 }) {
-  const { inventory, branchName = 'Cabang Sentosa', businessName = 'Sentosa Retail Group', userName = 'Petugas Inventaris' } = params;
+  const {
+    inventory,
+    branchName = "Cabang Sentosa",
+    businessName = "Sentosa Retail Group",
+    userName = "Petugas Inventaris",
+  } = params;
 
   let totalItemsCount = inventory.length;
   let totalPhysicalStock = 0;
@@ -775,18 +805,18 @@ export function exportInventoryReportPdf(params: {
       <tr>
         <td class="text-center font-mono">${idx + 1}</td>
         <td><strong>${item.product_name}</strong></td>
-        <td class="font-mono" style="color: #64748b;">${item.sku || '-'}</td>
-        <td>${item.category_name || '-'}</td>
+        <td class="font-mono" style="color: #64748b;">${item.sku || "-"}</td>
+        <td>${item.category_name || "-"}</td>
         <td class="text-center font-mono" style="font-weight: 700; font-size: 11px;">
-          ${item.stock_quantity.toLocaleString('id-ID')}
+          ${item.stock_quantity.toLocaleString("id-ID")}
         </td>
-        <td class="text-center">${item.unit_symbol || 'Pcs'}</td>
+        <td class="text-center">${item.unit_symbol || "Pcs"}</td>
         <td class="text-center font-mono" style="color: #64748b;">${item.min_stock_alert}</td>
         <td class="text-center">${statusBadge}</td>
       </tr>
     `;
     })
-    .join('');
+    .join("");
 
   const body = `
     <div class="header">
@@ -818,7 +848,7 @@ export function exportInventoryReportPdf(params: {
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Total Fisik Barang</div>
-        <div class="kpi-value" style="color: #059669;">${totalPhysicalStock.toLocaleString('id-ID')} <span style="font-size: 11px; font-weight: normal; color: #64748b;">Unit</span></div>
+        <div class="kpi-value" style="color: #059669;">${totalPhysicalStock.toLocaleString("id-ID")} <span style="font-size: 11px; font-weight: normal; color: #64748b;">Unit</span></div>
         <div class="kpi-sub">Akumulasi kuantitas stok</div>
       </div>
       <div class="kpi-card">
@@ -879,7 +909,7 @@ export function exportInventoryReportPdf(params: {
     </div>
   `;
 
-  triggerPrintWindow(`Laporan_Stok_${branchName.replace(/\s+/g, '_')}`, body);
+  triggerPrintWindow(`Laporan_Stok_${branchName.replace(/\s+/g, "_")}`, body);
 }
 
 /**
@@ -898,21 +928,27 @@ export function exportAuditLogsPdf(params: {
   businessName?: string;
   userName?: string;
 }) {
-  const { logs, businessName = 'Sentosa Retail Group', userName = 'Administrator' } = params;
+  const {
+    logs,
+    businessName = "Sentosa Retail Group",
+    userName = "Administrator",
+  } = params;
 
   const rows = logs
-    .map((log, idx) => `
+    .map(
+      (log, idx) => `
       <tr>
         <td class="text-center font-mono">${idx + 1}</td>
         <td class="font-mono">${formatDateTimeID(log.created_at)}</td>
-        <td><strong>${log.actor_name || 'Sistem'}</strong></td>
-        <td><span class="tag tag-blue">${log.actor_role || '-'}</span></td>
+        <td><strong>${log.actor_name || "Sistem"}</strong></td>
+        <td><span class="tag tag-blue">${log.actor_role || "-"}</span></td>
         <td class="font-mono" style="color: #059669;"><strong>${log.action}</strong></td>
         <td>${log.entity_type}</td>
-        <td class="font-mono" style="color: #64748b;">${log.ip_address || '-'}</td>
+        <td class="font-mono" style="color: #64748b;">${log.ip_address || "-"}</td>
       </tr>
-    `)
-    .join('');
+    `,
+    )
+    .join("");
 
   const body = `
     <div class="header">

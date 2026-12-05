@@ -1,17 +1,25 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { FileDown, AlertCircle, RefreshCw, BarChart3 } from 'lucide-react';
-import { apiRequest } from '../../api/client';
-import { useAuthStore } from '../../store/authStore';
-import { exportSalesReportPdf } from '../../utils/pdfExport';
-import type { ReportData } from '../../types';
+import React, { useState, useEffect, useCallback } from "react";
+import { FileDown, AlertCircle, RefreshCw, BarChart3 } from "lucide-react";
+import { apiRequest } from "../../api/client";
+import { useAuthStore } from "../../store/authStore";
+import { exportSalesReportPdf } from "../../utils/pdfExport";
+import type { ReportData } from "../../types";
 
 export const ReportsPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dateRange, setDateRange] = useState<'today' | '7days' | '30days'>('today');
-  const [profitLoss, setProfitLoss] = useState<{ revenue: number; discount: number; cogs: number; gross_profit: number; gross_margin_percent: number } | null>(null);
+  const [dateRange, setDateRange] = useState<"today" | "7days" | "30days">(
+    "today",
+  );
+  const [profitLoss, setProfitLoss] = useState<{
+    revenue: number;
+    discount: number;
+    cogs: number;
+    gross_profit: number;
+    gross_margin_percent: number;
+  } | null>(null);
 
   const loadReports = useCallback(async () => {
     if (!currentBranch) return;
@@ -20,18 +28,22 @@ export const ReportsPage: React.FC = () => {
     try {
       const now = new Date();
       const start = new Date();
-      if (dateRange === '7days') start.setDate(now.getDate() - 7);
-      else if (dateRange === '30days') start.setDate(now.getDate() - 30);
+      if (dateRange === "7days") start.setDate(now.getDate() - 7);
+      else if (dateRange === "30days") start.setDate(now.getDate() - 30);
 
-      const startStr = start.toISOString().split('T')[0];
-      const endStr = now.toISOString().split('T')[0];
+      const startStr = start.toISOString().split("T")[0];
+      const endStr = now.toISOString().split("T")[0];
 
-      const res = await apiRequest<ReportData>(`/reports/summary?start_date=${startStr}&end_date=${endStr}`);
+      const res = await apiRequest<ReportData>(
+        `/reports/summary?start_date=${startStr}&end_date=${endStr}`,
+      );
       setData(res);
-      const pl = await apiRequest<typeof profitLoss>(`/reports/profit-loss?start_date=${startStr}&end_date=${endStr}`);
+      const pl = await apiRequest<typeof profitLoss>(
+        `/reports/profit-loss?start_date=${startStr}&end_date=${endStr}`,
+      );
       setProfitLoss(pl);
     } catch (e: any) {
-      setError(e?.message || 'Gagal memuat laporan penjualan.');
+      setError(e?.message || "Gagal memuat laporan penjualan.");
     } finally {
       setLoading(false);
     }
@@ -42,9 +54,9 @@ export const ReportsPage: React.FC = () => {
   }, [loadReports]);
 
   const formatIDR = (val: number) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
       maximumFractionDigits: 0,
     }).format(val || 0);
 
@@ -62,9 +74,9 @@ export const ReportsPage: React.FC = () => {
     exportSalesReportPdf({
       data,
       branchName: currentBranch?.name,
-      businessName: user?.business_name || 'Sentosa Retail Group',
+      businessName: user?.business_name || "Sentosa Retail Group",
       dateRange,
-      userName: user?.full_name || 'Petugas Kasir',
+      userName: user?.full_name || "Petugas Kasir",
     });
   };
 
@@ -73,9 +85,11 @@ export const ReportsPage: React.FC = () => {
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>
           <p className="text-xs font-mono text-[var(--accent-text)] font-semibold mb-1">
-            {currentBranch?.name || 'Cabang Aktif'}
+            {currentBranch?.name || "Cabang Aktif"}
           </p>
-          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Laporan Penjualan</h1>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+            Laporan Penjualan
+          </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-0.5">
             Rekapitulasi omset, metode pembayaran, dan peringkat produk cabang.
           </p>
@@ -88,9 +102,9 @@ export const ReportsPage: React.FC = () => {
             className="inline-flex items-center gap-1 bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg"
           >
             {[
-              { id: 'today', label: 'Hari Ini' },
-              { id: '7days', label: '7 Hari' },
-              { id: '30days', label: '30 Hari' },
+              { id: "today", label: "Hari Ini" },
+              { id: "7days", label: "7 Hari" },
+              { id: "30days", label: "30 Hari" },
             ].map((item) => {
               const active = dateRange === item.id;
               return (
@@ -101,8 +115,8 @@ export const ReportsPage: React.FC = () => {
                   onClick={() => setDateRange(item.id as any)}
                   className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      ? "bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {item.label}
@@ -132,7 +146,11 @@ export const ReportsPage: React.FC = () => {
             <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>
-          <button type="button" onClick={loadReports} className="btn-secondary px-3 text-xs flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={loadReports}
+            className="btn-secondary px-3 text-xs flex items-center gap-1.5"
+          >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Coba Lagi</span>
           </button>
@@ -142,43 +160,81 @@ export const ReportsPage: React.FC = () => {
       {/* Summary Ledger */}
       <section className="surface-card rounded-xl p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Total Omset</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Total Omset
+          </p>
           <p className="mt-1.5 text-xl sm:text-2xl font-bold font-mono text-[var(--accent-text)]">
-            {loading ? '...' : formatIDR(summary.total_sales)}
+            {loading ? "..." : formatIDR(summary.total_sales)}
           </p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Total Transaksi</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Total Transaksi
+          </p>
           <p className="mt-1.5 text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">
-            {loading ? '...' : summary.total_orders}
+            {loading ? "..." : summary.total_orders}
           </p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Pembayaran Tunai</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Pembayaran Tunai
+          </p>
           <p className="mt-1.5 text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">
-            {loading ? '...' : formatIDR(summary.cash_sales)}
+            {loading ? "..." : formatIDR(summary.cash_sales)}
           </p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Non-Tunai</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Non-Tunai
+          </p>
           <p className="mt-1.5 text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">
-            {loading ? '...' : formatIDR(summary.non_cash_sales)}
+            {loading ? "..." : formatIDR(summary.non_cash_sales)}
           </p>
         </div>
       </section>
 
       <section className="surface-card rounded-xl p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">HPP</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">{formatIDR(profitLoss?.cogs || 0)}</p></div>
-        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Diskon</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">{formatIDR(profitLoss?.discount || 0)}</p></div>
-        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Laba Kotor</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--accent-text)]">{formatIDR(profitLoss?.gross_profit || 0)}</p></div>
-        <div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margin Kotor</p><p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">{(profitLoss?.gross_margin_percent || 0).toFixed(1)}%</p></div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            HPP
+          </p>
+          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
+            {formatIDR(profitLoss?.cogs || 0)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Diskon
+          </p>
+          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
+            {formatIDR(profitLoss?.discount || 0)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Laba Kotor
+          </p>
+          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--accent-text)]">
+            {formatIDR(profitLoss?.gross_profit || 0)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Margin Kotor
+          </p>
+          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
+            {(profitLoss?.gross_margin_percent || 0).toFixed(1)}%
+          </p>
+        </div>
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Top Products Table */}
         <section className="surface-card rounded-xl overflow-hidden">
           <div className="p-4 border-b border-[var(--line)]">
-            <h2 className="text-base font-bold text-[var(--text-primary)]">Produk Terlaris</h2>
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
+              Produk Terlaris
+            </h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
@@ -192,16 +248,26 @@ export const ReportsPage: React.FC = () => {
               <tbody className="divide-y divide-[var(--line-subtle)]">
                 {!data?.top_products?.length ? (
                   <tr>
-                    <td colSpan={3} className="py-10 text-center text-xs text-[var(--text-muted)]">
-                      <BarChart3 className="w-6 h-6 mx-auto mb-2 opacity-60" aria-hidden="true" />
+                    <td
+                      colSpan={3}
+                      className="py-10 text-center text-xs text-[var(--text-muted)]"
+                    >
+                      <BarChart3
+                        className="w-6 h-6 mx-auto mb-2 opacity-60"
+                        aria-hidden="true"
+                      />
                       Belum ada produk terjual pada periode ini.
                     </td>
                   </tr>
                 ) : (
                   data.top_products.map((p) => (
                     <tr key={p.product_id}>
-                      <td className="py-3 px-4 font-medium text-[var(--text-primary)]">{p.product_name}</td>
-                      <td className="py-3 px-4 text-right font-mono text-[var(--text-secondary)]">{p.total_qty}</td>
+                      <td className="py-3 px-4 font-medium text-[var(--text-primary)]">
+                        {p.product_name}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-[var(--text-secondary)]">
+                        {p.total_qty}
+                      </td>
                       <td className="py-3 px-4 text-right font-mono font-semibold text-[var(--text-primary)]">
                         {formatIDR(p.total_sales)}
                       </td>
@@ -216,7 +282,9 @@ export const ReportsPage: React.FC = () => {
         {/* Cashier Performance Table */}
         <section className="surface-card rounded-xl overflow-hidden">
           <div className="p-4 border-b border-[var(--line)]">
-            <h2 className="text-base font-bold text-[var(--text-primary)]">Performa Kasir</h2>
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
+              Performa Kasir
+            </h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
@@ -230,14 +298,19 @@ export const ReportsPage: React.FC = () => {
               <tbody className="divide-y divide-[var(--line-subtle)]">
                 {!data?.cashier_performance?.length ? (
                   <tr>
-                    <td colSpan={3} className="py-10 text-center text-xs text-[var(--text-muted)]">
+                    <td
+                      colSpan={3}
+                      className="py-10 text-center text-xs text-[var(--text-muted)]"
+                    >
                       Belum ada aktivitas kasir pada periode ini.
                     </td>
                   </tr>
                 ) : (
                   data.cashier_performance.map((c) => (
                     <tr key={c.cashier_name}>
-                      <td className="py-3 px-4 font-medium text-[var(--text-primary)]">{c.cashier_name}</td>
+                      <td className="py-3 px-4 font-medium text-[var(--text-primary)]">
+                        {c.cashier_name}
+                      </td>
                       <td className="py-3 px-4 text-right font-mono text-[var(--text-secondary)]">
                         {c.total_orders}
                       </td>

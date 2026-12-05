@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import QRCodeSVG from 'react-qr-code';
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import QRCodeSVG from "react-qr-code";
 import {
   Search,
   Plus,
@@ -16,66 +16,78 @@ import {
   RefreshCw,
   RotateCcw,
   AlertCircle,
-} from 'lucide-react';
-import { apiRequest } from '../../api/client';
-import { useAuthStore } from '../../store/authStore';
-import { useCartStore } from '../../store/cartStore';
-import type { Category, Product, SaleDetail } from '../../types';
+} from "lucide-react";
+import { apiRequest } from "../../api/client";
+import { useAuthStore } from "../../store/authStore";
+import { useCartStore } from "../../store/cartStore";
+import type { Category, Product, SaleDetail } from "../../types";
 
 export const PosPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
-  const { items, addItem, updateQuantity, removeItem, clearCart, getSubtotal } = useCartStore();
+  const { items, addItem, updateQuantity, removeItem, clearCart, getSubtotal } =
+    useCartStore();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer' | 'qris' | 'debit'>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<
+    "cash" | "transfer" | "qris" | "debit"
+  >("cash");
   const [cashTendered, setCashTendered] = useState<number>(0);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [customers, setCustomers] = useState<Array<{ id: string; name: string; phone: string; points_balance: number }>>([]);
-  const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [promoCode, setPromoCode] = useState('');
+  const [customers, setCustomers] = useState<
+    Array<{ id: string; name: string; phone: string; points_balance: number }>
+  >([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const [promoCode, setPromoCode] = useState("");
   const [offlineCount, setOfflineCount] = useState(0);
-  const offlineKey = 'sentosa_offline_checkouts';
+  const offlineKey = "sentosa_offline_checkouts";
 
   const [completedSale, setCompletedSale] = useState<SaleDetail | null>(null);
   const [shift, setShift] = useState<any>(null);
-  const [shiftCash, setShiftCash] = useState('0');
+  const [shiftCash, setShiftCash] = useState("0");
   const [shiftBusy, setShiftBusy] = useState(false);
   const [shiftError, setShiftError] = useState<string | null>(null);
 
-  const [qrisStatus, setQrisStatus] = useState<'idle' | 'pending' | 'paid'>('idle');
-  const [qrisPayUrl, setQrisPayUrl] = useState<string>('');
+  const [qrisStatus, setQrisStatus] = useState<"idle" | "pending" | "paid">(
+    "idle",
+  );
+  const [qrisPayUrl, setQrisPayUrl] = useState<string>("");
   const qrisPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === '/' && document.activeElement !== searchInputRef.current && !isCheckoutOpen && !completedSale) {
+      if (
+        e.key === "/" &&
+        document.activeElement !== searchInputRef.current &&
+        !isCheckoutOpen &&
+        !completedSale
+      ) {
         e.preventDefault();
         searchInputRef.current?.focus();
       }
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         if (isCheckoutOpen) setIsCheckoutOpen(false);
         if (completedSale) setCompletedSale(null);
         if (isMobileCartOpen) setIsMobileCartOpen(false);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isCheckoutOpen, completedSale, isMobileCartOpen]);
 
   const loadCategories = useCallback(async () => {
     try {
-      const res = await apiRequest<{ categories: Category[] }>('/categories');
+      const res = await apiRequest<{ categories: Category[] }>("/categories");
       setCategories(res.categories || []);
     } catch (e) {
       console.error(e);
@@ -89,12 +101,13 @@ export const PosPage: React.FC = () => {
     try {
       let url = `/products?limit=150`;
       if (searchQuery) url += `&q=${encodeURIComponent(searchQuery)}`;
-      if (selectedCategory) url += `&category_id=${encodeURIComponent(selectedCategory)}`;
+      if (selectedCategory)
+        url += `&category_id=${encodeURIComponent(selectedCategory)}`;
 
       const res = await apiRequest<{ products: Product[] }>(url);
       setProducts(res.products || []);
     } catch (e: any) {
-      setLoadError(e?.message || 'Gagal memuat daftar produk cabang.');
+      setLoadError(e?.message || "Gagal memuat daftar produk cabang.");
     } finally {
       setLoading(false);
     }
@@ -104,7 +117,11 @@ export const PosPage: React.FC = () => {
     loadCategories();
   }, [loadCategories, currentBranch]);
 
-  useEffect(() => { apiRequest<{ customers: typeof customers }>('/customers').then((res) => setCustomers(res.customers || [])).catch(() => undefined); }, [currentBranch]);
+  useEffect(() => {
+    apiRequest<{ customers: typeof customers }>("/customers")
+      .then((res) => setCustomers(res.customers || []))
+      .catch(() => undefined);
+  }, [currentBranch]);
 
   useEffect(() => {
     loadProducts();
@@ -112,34 +129,57 @@ export const PosPage: React.FC = () => {
 
   const loadShift = useCallback(async () => {
     try {
-      const res = await apiRequest<{ shift: any | null }>('/shifts/current');
+      const res = await apiRequest<{ shift: any | null }>("/shifts/current");
       setShift(res.shift || null);
-    } catch (e: any) { setShiftError(e?.message || 'Gagal memuat status shift.'); }
+    } catch (e: any) {
+      setShiftError(e?.message || "Gagal memuat status shift.");
+    }
   }, []);
 
-  useEffect(() => { loadShift(); }, [loadShift, currentBranch]);
+  useEffect(() => {
+    loadShift();
+  }, [loadShift, currentBranch]);
 
   const openShift = async () => {
-    setShiftBusy(true); setShiftError(null);
-    try { await apiRequest('/shifts/open', { method: 'POST', body: JSON.stringify({ opening_cash: Number(shiftCash) || 0 }) }); await loadShift(); }
-    catch (e: any) { setShiftError(e?.message || 'Gagal membuka shift.'); }
-    finally { setShiftBusy(false); }
+    setShiftBusy(true);
+    setShiftError(null);
+    try {
+      await apiRequest("/shifts/open", {
+        method: "POST",
+        body: JSON.stringify({ opening_cash: Number(shiftCash) || 0 }),
+      });
+      await loadShift();
+    } catch (e: any) {
+      setShiftError(e?.message || "Gagal membuka shift.");
+    } finally {
+      setShiftBusy(false);
+    }
   };
 
   const closeShift = async () => {
-    setShiftBusy(true); setShiftError(null);
-    try { await apiRequest('/shifts/close', { method: 'POST', body: JSON.stringify({ closing_cash: Number(shiftCash) || 0 }) }); setShiftCash('0'); await loadShift(); }
-    catch (e: any) { setShiftError(e?.message || 'Gagal menutup shift.'); }
-    finally { setShiftBusy(false); }
+    setShiftBusy(true);
+    setShiftError(null);
+    try {
+      await apiRequest("/shifts/close", {
+        method: "POST",
+        body: JSON.stringify({ closing_cash: Number(shiftCash) || 0 }),
+      });
+      setShiftCash("0");
+      await loadShift();
+    } catch (e: any) {
+      setShiftError(e?.message || "Gagal menutup shift.");
+    } finally {
+      setShiftBusy(false);
+    }
   };
 
   const subtotal = getSubtotal();
   const totalCartItems = items.reduce((acc, i) => acc + i.quantity, 0);
 
   const formatIDR = (val: number) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
+    new Intl.NumberFormat("id-ID", {
+      style: "currency",
+      currency: "IDR",
       maximumFractionDigits: 0,
     }).format(val || 0);
 
@@ -153,15 +193,22 @@ export const PosPage: React.FC = () => {
   const startQrisSession = useCallback(
     async (amount: number) => {
       try {
-        setQrisStatus('pending');
-        const res = await apiRequest<{ session_id: string; pay_url?: string; server_ip?: string }>('/qris/session', {
-          method: 'POST',
+        setQrisStatus("pending");
+        const res = await apiRequest<{
+          session_id: string;
+          pay_url?: string;
+          server_ip?: string;
+        }>("/qris/session", {
+          method: "POST",
           body: JSON.stringify({ amount }),
         });
         const sid = res.session_id;
         let payUrl = res.pay_url;
         if (!payUrl) {
-          if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+          if (
+            window.location.hostname === "localhost" ||
+            window.location.hostname === "127.0.0.1"
+          ) {
             const host = res.server_ip || window.location.hostname;
             payUrl = `http://${host}:8080/api/v1/qris/confirm/${sid}`;
           } else {
@@ -173,9 +220,11 @@ export const PosPage: React.FC = () => {
         stopQrisPoll();
         qrisPollRef.current = setInterval(async () => {
           try {
-            const status = await apiRequest<{ status: string }>(`/qris/status/${sid}`);
-            if (status.status === 'paid') {
-              setQrisStatus('paid');
+            const status = await apiRequest<{ status: string }>(
+              `/qris/status/${sid}`,
+            );
+            if (status.status === "paid") {
+              setQrisStatus("paid");
               stopQrisPoll();
             }
           } catch {
@@ -183,53 +232,82 @@ export const PosPage: React.FC = () => {
           }
         }, 2000);
       } catch (err: any) {
-        setCheckoutError('Gagal membuat sesi QRIS: ' + (err?.message || 'Kesalahan server'));
-        setQrisStatus('idle');
+        setCheckoutError(
+          "Gagal membuat sesi QRIS: " + (err?.message || "Kesalahan server"),
+        );
+        setQrisStatus("idle");
       }
     },
-    [stopQrisPoll]
+    [stopQrisPoll],
   );
 
   useEffect(() => () => stopQrisPoll(), [stopQrisPoll]);
 
   useEffect(() => {
-    const refresh = () => { try { setOfflineCount(JSON.parse(localStorage.getItem(offlineKey) || '[]').length); } catch { setOfflineCount(0); } };
+    const refresh = () => {
+      try {
+        setOfflineCount(
+          JSON.parse(localStorage.getItem(offlineKey) || "[]").length,
+        );
+      } catch {
+        setOfflineCount(0);
+      }
+    };
     const flush = async () => {
       if (!navigator.onLine) return;
-      let queue: any[] = []; try { queue = JSON.parse(localStorage.getItem(offlineKey) || '[]'); } catch { queue = []; }
+      let queue: any[] = [];
+      try {
+        queue = JSON.parse(localStorage.getItem(offlineKey) || "[]");
+      } catch {
+        queue = [];
+      }
       const remaining: any[] = [];
-      for (const payload of queue) { try { await apiRequest('/checkout', { method: 'POST', body: JSON.stringify(payload) }); } catch { remaining.push(payload); } }
-      localStorage.setItem(offlineKey, JSON.stringify(remaining)); refresh();
+      for (const payload of queue) {
+        try {
+          await apiRequest("/checkout", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+        } catch {
+          remaining.push(payload);
+        }
+      }
+      localStorage.setItem(offlineKey, JSON.stringify(remaining));
+      refresh();
     };
-    refresh(); window.addEventListener('online', flush); flush();
-    return () => window.removeEventListener('online', flush);
+    refresh();
+    window.addEventListener("online", flush);
+    flush();
+    return () => window.removeEventListener("online", flush);
   }, []);
 
   const handleOpenCheckout = () => {
     setCashTendered(subtotal);
-    setPaymentMethod('cash');
+    setPaymentMethod("cash");
     setCheckoutError(null);
-    setQrisStatus('idle');
+    setQrisStatus("idle");
     setIsMobileCartOpen(false);
     setIsCheckoutOpen(true);
   };
 
-  const handleSelectPaymentMethod = (method: 'cash' | 'transfer' | 'qris' | 'debit') => {
+  const handleSelectPaymentMethod = (
+    method: "cash" | "transfer" | "qris" | "debit",
+  ) => {
     setPaymentMethod(method);
     setCheckoutError(null);
-    if (method === 'qris' && qrisStatus === 'idle') {
+    if (method === "qris" && qrisStatus === "idle") {
       startQrisSession(subtotal);
     }
-    if (method !== 'qris') {
+    if (method !== "qris") {
       stopQrisPoll();
-      setQrisStatus('idle');
+      setQrisStatus("idle");
     }
   };
 
   const executeCheckout = async () => {
     if (!currentBranch) return;
-    if (paymentMethod === 'cash' && cashTendered < subtotal) {
-      setCheckoutError('Jumlah uang tunai kurang dari total tagihan.');
+    if (paymentMethod === "cash" && cashTendered < subtotal) {
+      setCheckoutError("Jumlah uang tunai kurang dari total tagihan.");
       return;
     }
     setCheckoutLoading(true);
@@ -245,7 +323,7 @@ export const PosPage: React.FC = () => {
         })),
         payment: {
           method: paymentMethod,
-          amount_paid: paymentMethod === 'cash' ? cashTendered : subtotal,
+          amount_paid: paymentMethod === "cash" ? cashTendered : subtotal,
         },
         notes: `Transaksi Kasir - ${currentBranch.name}`,
         customer_id: selectedCustomerId || undefined,
@@ -253,14 +331,14 @@ export const PosPage: React.FC = () => {
       };
       checkoutPayload = payload;
 
-      const res = await apiRequest<any>('/checkout', {
-        method: 'POST',
+      const res = await apiRequest<any>("/checkout", {
+        method: "POST",
         body: JSON.stringify(payload),
       });
 
       clearCart();
-      setSelectedCustomerId('');
-      setPromoCode('');
+      setSelectedCustomerId("");
+      setPromoCode("");
       setIsCheckoutOpen(false);
       stopQrisPoll();
 
@@ -268,24 +346,42 @@ export const PosPage: React.FC = () => {
       setCompletedSale(detail);
       loadProducts();
     } catch (err: any) {
-      if (!navigator.onLine || err?.status === 0 || err?.name === 'TypeError') {
-        try { const queue = JSON.parse(localStorage.getItem(offlineKey) || '[]'); queue.push(checkoutPayload); localStorage.setItem(offlineKey, JSON.stringify(queue)); setOfflineCount(queue.length); clearCart(); setIsCheckoutOpen(false); setCheckoutError('Koneksi terputus. Transaksi disimpan dan akan disinkronkan saat online.'); } catch { setCheckoutError('Koneksi terputus dan transaksi gagal disimpan.'); }
-      } else setCheckoutError(err?.message || 'Checkout gagal diproses.');
+      if (!navigator.onLine || err?.status === 0 || err?.name === "TypeError") {
+        try {
+          const queue = JSON.parse(localStorage.getItem(offlineKey) || "[]");
+          queue.push(checkoutPayload);
+          localStorage.setItem(offlineKey, JSON.stringify(queue));
+          setOfflineCount(queue.length);
+          clearCart();
+          setIsCheckoutOpen(false);
+          setCheckoutError(
+            "Koneksi terputus. Transaksi disimpan dan akan disinkronkan saat online.",
+          );
+        } catch {
+          setCheckoutError("Koneksi terputus dan transaksi gagal disimpan.");
+        }
+      } else setCheckoutError(err?.message || "Checkout gagal diproses.");
     } finally {
       setCheckoutLoading(false);
     }
   };
 
   const quickCashOptions = Array.from(
-    new Set([subtotal, 20000, 50000, 100000, 200000].filter((v) => v >= subtotal))
+    new Set(
+      [subtotal, 20000, 50000, 100000, 200000].filter((v) => v >= subtotal),
+    ),
   ).slice(0, 4);
 
   const renderCartContent = () => (
     <>
       <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
         <div>
-          <h2 className="text-base font-bold text-[var(--text-primary)]">Pesanan Aktif</h2>
-          <p className="text-xs font-mono text-[var(--text-muted)]">{totalCartItems} item dipilih</p>
+          <h2 className="text-base font-bold text-[var(--text-primary)]">
+            Pesanan Aktif
+          </h2>
+          <p className="text-xs font-mono text-[var(--text-muted)]">
+            {totalCartItems} item dipilih
+          </p>
         </div>
         {items.length > 0 && (
           <button
@@ -301,19 +397,31 @@ export const PosPage: React.FC = () => {
       <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
         {items.length === 0 ? (
           <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center p-4">
-            <ShoppingBag className="w-8 h-8 text-[var(--text-muted)] mb-2" aria-hidden="true" />
-            <p className="text-sm font-semibold text-[var(--text-primary)]">Keranjang masih kosong</p>
+            <ShoppingBag
+              className="w-8 h-8 text-[var(--text-muted)] mb-2"
+              aria-hidden="true"
+            />
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              Keranjang masih kosong
+            </p>
             <p className="text-xs text-[var(--text-muted)] mt-1">
               Pilih produk di sebelah kiri untuk mulai mencatat pesanan.
             </p>
           </div>
         ) : (
           items.map((item) => (
-            <div key={item.product.id} className="p-3 rounded-lg surface-inset space-y-2">
+            <div
+              key={item.product.id}
+              className="p-3 rounded-lg surface-inset space-y-2"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug">{item.product.name}</p>
-                  <p className="text-xs font-mono text-[var(--text-muted)]">{formatIDR(item.product.selling_price)}</p>
+                  <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug">
+                    {item.product.name}
+                  </p>
+                  <p className="text-xs font-mono text-[var(--text-muted)]">
+                    {formatIDR(item.product.selling_price)}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -329,7 +437,9 @@ export const PosPage: React.FC = () => {
                 <div className="inline-flex items-center border border-[var(--line)] rounded-lg bg-[var(--surface-1)]">
                   <button
                     type="button"
-                    onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
+                    onClick={() =>
+                      updateQuantity(item.product.id, item.quantity - 1)
+                    }
                     aria-label={`Kurangi jumlah ${item.product.name}`}
                     className="w-10 h-10 flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--surface-2)] rounded-l-lg"
                   >
@@ -340,7 +450,9 @@ export const PosPage: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
+                    onClick={() =>
+                      updateQuantity(item.product.id, item.quantity + 1)
+                    }
                     disabled={item.quantity >= item.product.stock}
                     aria-label={`Tambah jumlah ${item.product.name}`}
                     className="w-10 h-10 flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--surface-2)] disabled:opacity-40 rounded-r-lg"
@@ -360,8 +472,12 @@ export const PosPage: React.FC = () => {
 
       <div className="p-4 border-t border-[var(--line)] bg-[var(--surface-2)] space-y-3">
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-[var(--text-secondary)]">Total Tagihan</span>
-          <span className="text-xl font-bold font-mono text-[var(--text-primary)]">{formatIDR(subtotal)}</span>
+          <span className="font-medium text-[var(--text-secondary)]">
+            Total Tagihan
+          </span>
+          <span className="text-xl font-bold font-mono text-[var(--text-primary)]">
+            {formatIDR(subtotal)}
+          </span>
         </div>
 
         <button
@@ -382,15 +498,21 @@ export const PosPage: React.FC = () => {
       {/* Header */}
       <header className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[var(--line)] pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Kasir Penjualan</h1>
+          <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+            Kasir Penjualan
+          </h1>
           <p className="text-xs text-[var(--text-secondary)]">
-            Pilih produk atau tekan <kbd>/</kbd> untuk mencari nama, SKU, atau barcode.
+            Pilih produk atau tekan <kbd>/</kbd> untuk mencari nama, SKU, atau
+            barcode.
           </p>
         </div>
 
         {currentBranch && (
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--line)] bg-[var(--surface-1)] text-[var(--text-primary)] self-start sm:self-auto">
-            <Building2 className="w-3.5 h-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+            <Building2
+              className="w-3.5 h-3.5 text-[var(--accent-text)]"
+              aria-hidden="true"
+            />
             <span>{currentBranch.name}</span>
           </div>
         )}
@@ -398,16 +520,60 @@ export const PosPage: React.FC = () => {
 
       <section className="surface-card rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
         <div className="text-sm">
-          <span className="font-semibold text-[var(--text-primary)]">Shift Kasir: </span>
-          <span className={shift ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'}>{shift ? 'Aktif' : 'Belum dibuka'}</span>
+          <span className="font-semibold text-[var(--text-primary)]">
+            Shift Kasir:{" "}
+          </span>
+          <span
+            className={
+              shift ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"
+            }
+          >
+            {shift ? "Aktif" : "Belum dibuka"}
+          </span>
         </div>
         <div className="flex items-center gap-2">
-          <label htmlFor="shift-cash" className="sr-only">Nominal kas</label>
-          <input id="shift-cash" type="number" min="0" value={shiftCash} onChange={(e) => setShiftCash(e.target.value)} className="input-field w-36 text-sm" placeholder="Nominal kas" />
-          {shift ? <button type="button" onClick={closeShift} disabled={shiftBusy} className="btn-secondary text-xs">Tutup Shift</button> : <button type="button" onClick={openShift} disabled={shiftBusy} className="btn-primary text-xs">Buka Shift</button>}
+          <label htmlFor="shift-cash" className="sr-only">
+            Nominal kas
+          </label>
+          <input
+            id="shift-cash"
+            type="number"
+            min="0"
+            value={shiftCash}
+            onChange={(e) => setShiftCash(e.target.value)}
+            className="input-field w-36 text-sm"
+            placeholder="Nominal kas"
+          />
+          {shift ? (
+            <button
+              type="button"
+              onClick={closeShift}
+              disabled={shiftBusy}
+              className="btn-secondary text-xs"
+            >
+              Tutup Shift
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={openShift}
+              disabled={shiftBusy}
+              className="btn-primary text-xs"
+            >
+              Buka Shift
+            </button>
+          )}
         </div>
-        {shiftError && <p className="text-xs text-[var(--danger-text)]" role="alert">{shiftError}</p>}
-        {offlineCount > 0 && <p className="text-xs text-[var(--warning-text)]" role="status">{offlineCount} transaksi menunggu sinkronisasi</p>}
+        {shiftError && (
+          <p className="text-xs text-[var(--danger-text)]" role="alert">
+            {shiftError}
+          </p>
+        )}
+        {offlineCount > 0 && (
+          <p className="text-xs text-[var(--warning-text)]" role="status">
+            {offlineCount} transaksi menunggu sinkronisasi
+          </p>
+        )}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -429,10 +595,14 @@ export const PosPage: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && products.length === 1 && products[0].barcode === searchQuery.trim()) {
+                  if (
+                    e.key === "Enter" &&
+                    products.length === 1 &&
+                    products[0].barcode === searchQuery.trim()
+                  ) {
                     e.preventDefault();
                     if (products[0].stock > 0) addItem(products[0]);
-                    setSearchQuery('');
+                    setSearchQuery("");
                   }
                 }}
                 placeholder="Cari nama produk, SKU, atau barcode..."
@@ -441,7 +611,7 @@ export const PosPage: React.FC = () => {
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => setSearchQuery("")}
                   aria-label="Hapus kata kunci pencarian"
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
@@ -450,16 +620,20 @@ export const PosPage: React.FC = () => {
               )}
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Kategori produk">
+            <div
+              className="flex items-center gap-2 overflow-x-auto pb-1"
+              role="tablist"
+              aria-label="Kategori produk"
+            >
               <button
                 type="button"
                 role="tab"
-                aria-selected={selectedCategory === ''}
-                onClick={() => setSelectedCategory('')}
+                aria-selected={selectedCategory === ""}
+                onClick={() => setSelectedCategory("")}
                 className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
-                  selectedCategory === ''
-                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                    : 'bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)] hover:text-[var(--text-primary)]'
+                  selectedCategory === ""
+                    ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
+                    : "bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 Semua ({products.length})
@@ -475,8 +649,8 @@ export const PosPage: React.FC = () => {
                     onClick={() => setSelectedCategory(c.id)}
                     className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
                       selected
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                        : 'bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)] hover:text-[var(--text-primary)]'
+                        ? "bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]"
+                        : "bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {c.name}
@@ -491,10 +665,21 @@ export const PosPage: React.FC = () => {
               role="alert"
               className="surface-card rounded-xl p-6 text-center space-y-3 border-[var(--danger-border)]"
             >
-              <AlertCircle className="w-7 h-7 text-[var(--danger-text)] mx-auto" aria-hidden="true" />
-              <p className="text-sm font-semibold text-[var(--text-primary)]">Gagal memuat katalog produk</p>
-              <p className="text-xs text-[var(--text-secondary)]">{loadError}</p>
-              <button type="button" onClick={loadProducts} className="btn-secondary px-4 text-xs inline-flex items-center gap-1.5">
+              <AlertCircle
+                className="w-7 h-7 text-[var(--danger-text)] mx-auto"
+                aria-hidden="true"
+              />
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                Gagal memuat katalog produk
+              </p>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {loadError}
+              </p>
+              <button
+                type="button"
+                onClick={loadProducts}
+                className="btn-secondary px-4 text-xs inline-flex items-center gap-1.5"
+              >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Muat Ulang</span>
               </button>
@@ -502,13 +687,21 @@ export const PosPage: React.FC = () => {
           ) : loading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
               {[...Array(8)].map((_, idx) => (
-                <div key={idx} className="h-36 surface-card rounded-xl p-3 animate-pulse" />
+                <div
+                  key={idx}
+                  className="h-36 surface-card rounded-xl p-3 animate-pulse"
+                />
               ))}
             </div>
           ) : products.length === 0 ? (
             <div className="surface-card rounded-xl p-10 text-center">
-              <ShoppingBag className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2" aria-hidden="true" />
-              <p className="text-sm font-semibold text-[var(--text-primary)]">Produk tidak ditemukan</p>
+              <ShoppingBag
+                className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2"
+                aria-hidden="true"
+              />
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                Produk tidak ditemukan
+              </p>
               <p className="text-xs text-[var(--text-muted)] mt-1">
                 Ubah kata kunci pencarian atau pilih kategori Semua.
               </p>
@@ -516,8 +709,8 @@ export const PosPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchQuery('');
-                    setSelectedCategory('');
+                    setSearchQuery("");
+                    setSelectedCategory("");
                   }}
                   className="btn-secondary px-4 text-xs mt-4 inline-flex items-center gap-1.5"
                 >
@@ -543,25 +736,29 @@ export const PosPage: React.FC = () => {
                     aria-label={`${p.name}, harga ${formatIDR(p.selling_price)}, stok ${p.stock}`}
                     className={`min-w-0 text-left surface-card rounded-xl p-3 sm:p-3.5 flex flex-col justify-between min-h-[136px] transition-colors ${
                       isOutOfStock
-                        ? 'opacity-50'
+                        ? "opacity-50"
                         : cartQty > 0
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                        : 'hover:border-[var(--line-strong)] hover:bg-[var(--surface-2)]'
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                          : "hover:border-[var(--line-strong)] hover:bg-[var(--surface-2)]"
                     }`}
                   >
                     <div className="w-full">
                       <div className="flex items-center justify-between gap-1.5 mb-2">
-                        <span className="text-[11px] font-mono text-[var(--text-muted)] truncate">{p.sku}</span>
+                        <span className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                          {p.sku}
+                        </span>
                         <span
                           className={`text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded border ${
                             isOutOfStock
-                              ? 'bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]'
+                              ? "bg-[var(--danger-soft)] text-[var(--danger-text)] border-[var(--danger-border)]"
                               : isLowStock
-                              ? 'bg-[var(--warning-soft)] text-[var(--warning-text)] border-[var(--warning-border)]'
-                              : 'bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)]'
+                                ? "bg-[var(--warning-soft)] text-[var(--warning-text)] border-[var(--warning-border)]"
+                                : "bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--line)]"
                           }`}
                         >
-                          {p.stock > 0 ? `${p.stock} ${p.unit_symbol || 'pcs'}` : 'Habis'}
+                          {p.stock > 0
+                            ? `${p.stock} ${p.unit_symbol || "pcs"}`
+                            : "Habis"}
                         </span>
                       </div>
 
@@ -569,7 +766,9 @@ export const PosPage: React.FC = () => {
                         {p.name}
                       </h3>
                       {p.category_name && (
-                        <p className="text-xs text-[var(--text-muted)] mt-1 truncate">{p.category_name}</p>
+                        <p className="text-xs text-[var(--text-muted)] mt-1 truncate">
+                          {p.category_name}
+                        </p>
                       )}
                     </div>
 
@@ -582,7 +781,10 @@ export const PosPage: React.FC = () => {
                           {cartQty}x
                         </span>
                       ) : (
-                        <Plus className="w-4 h-4 text-[var(--text-muted)]" aria-hidden="true" />
+                        <Plus
+                          className="w-4 h-4 text-[var(--text-muted)]"
+                          aria-hidden="true"
+                        />
                       )}
                     </div>
                   </button>
@@ -593,7 +795,10 @@ export const PosPage: React.FC = () => {
         </div>
 
         {/* Desktop Cart Panel */}
-        <aside aria-label="Keranjang belanja" className="hidden lg:block lg:col-span-4">
+        <aside
+          aria-label="Keranjang belanja"
+          className="hidden lg:block lg:col-span-4"
+        >
           <div className="surface-card rounded-xl flex flex-col h-[calc(100vh-8.5rem)] sticky top-5 overflow-hidden">
             {renderCartContent()}
           </div>
@@ -603,8 +808,12 @@ export const PosPage: React.FC = () => {
       {/* Mobile Fixed Cart Bar */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--surface-1)] border-t border-[var(--line)] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-2.5 shadow-lg">
         <div className="min-w-0">
-          <p className="text-xs text-[var(--text-muted)]">{totalCartItems} item di keranjang</p>
-          <p className="text-base font-bold font-mono text-[var(--text-primary)] truncate">{formatIDR(subtotal)}</p>
+          <p className="text-xs text-[var(--text-muted)]">
+            {totalCartItems} item di keranjang
+          </p>
+          <p className="text-base font-bold font-mono text-[var(--text-primary)] truncate">
+            {formatIDR(subtotal)}
+          </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -667,7 +876,10 @@ export const PosPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
-              <h2 id="checkout-modal-title" className="text-base font-bold text-[var(--text-primary)]">
+              <h2
+                id="checkout-modal-title"
+                className="text-base font-bold text-[var(--text-primary)]"
+              >
                 Pembayaran Kasir
               </h2>
               <button
@@ -682,20 +894,50 @@ export const PosPage: React.FC = () => {
 
             <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
               <div className="p-4 surface-inset rounded-lg flex items-center justify-between">
-                <span className="text-sm font-medium text-[var(--text-secondary)]">Total Tagihan</span>
-                <span className="text-2xl font-bold font-mono text-[var(--accent-text)]">{formatIDR(subtotal)}</span>
+                <span className="text-sm font-medium text-[var(--text-secondary)]">
+                  Total Tagihan
+                </span>
+                <span className="text-2xl font-bold font-mono text-[var(--accent-text)]">
+                  {formatIDR(subtotal)}
+                </span>
               </div>
 
               <div>
-                <label htmlFor="checkout-customer" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">Pelanggan / Member (opsional)</label>
-                <select id="checkout-customer" value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} className="input-field w-full text-sm">
+                <label
+                  htmlFor="checkout-customer"
+                  className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                >
+                  Pelanggan / Member (opsional)
+                </label>
+                <select
+                  id="checkout-customer"
+                  value={selectedCustomerId}
+                  onChange={(e) => setSelectedCustomerId(e.target.value)}
+                  className="input-field w-full text-sm"
+                >
                   <option value="">Transaksi umum</option>
-                  {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone || 'tanpa nomor'} · {customer.points_balance} poin</option>)}
+                  {customers.map((customer) => (
+                    <option key={customer.id} value={customer.id}>
+                      {customer.name} · {customer.phone || "tanpa nomor"} ·{" "}
+                      {customer.points_balance} poin
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
-                <label htmlFor="checkout-promo" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">Kode promo (opsional)</label>
-                <input id="checkout-promo" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} className="input-field w-full text-sm" placeholder="Contoh: HEMAT10" />
+                <label
+                  htmlFor="checkout-promo"
+                  className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                >
+                  Kode promo (opsional)
+                </label>
+                <input
+                  id="checkout-promo"
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                  className="input-field w-full text-sm"
+                  placeholder="Contoh: HEMAT10"
+                />
               </div>
 
               {checkoutError && (
@@ -703,19 +945,24 @@ export const PosPage: React.FC = () => {
                   role="alert"
                   className="p-3 rounded-lg bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] text-xs flex items-start gap-2"
                 >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <AlertCircle
+                    className="w-4 h-4 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
                   <span>{checkoutError}</span>
                 </div>
               )}
 
               <div>
-                <p className="text-xs font-semibold text-[var(--text-primary)] mb-2">Metode Pembayaran</p>
+                <p className="text-xs font-semibold text-[var(--text-primary)] mb-2">
+                  Metode Pembayaran
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'cash', label: 'Tunai', icon: Banknote },
-                    { id: 'qris', label: 'QRIS', icon: QrCode },
-                    { id: 'transfer', label: 'Transfer', icon: Building2 },
-                    { id: 'debit', label: 'Kartu Debit', icon: CreditCard },
+                    { id: "cash", label: "Tunai", icon: Banknote },
+                    { id: "qris", label: "QRIS", icon: QrCode },
+                    { id: "transfer", label: "Transfer", icon: Building2 },
+                    { id: "debit", label: "Kartu Debit", icon: CreditCard },
                   ].map((m) => {
                     const Icon = m.icon;
                     const active = paymentMethod === m.id;
@@ -727,8 +974,8 @@ export const PosPage: React.FC = () => {
                         onClick={() => handleSelectPaymentMethod(m.id as any)}
                         className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-colors ${
                           active
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]'
-                            : 'bg-[var(--surface-1)] border-[var(--line)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'
+                            ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]"
+                            : "bg-[var(--surface-1)] border-[var(--line)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -739,17 +986,20 @@ export const PosPage: React.FC = () => {
                 </div>
               </div>
 
-              {paymentMethod === 'cash' && (
+              {paymentMethod === "cash" && (
                 <div className="space-y-3">
                   <div>
-                    <label htmlFor="cash-tendered-input" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
+                    <label
+                      htmlFor="cash-tendered-input"
+                      className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5"
+                    >
                       Uang Diterima (IDR)
                     </label>
                     <input
                       id="cash-tendered-input"
                       type="number"
                       min={0}
-                      value={cashTendered || ''}
+                      value={cashTendered || ""}
                       onChange={(e) => setCashTendered(Number(e.target.value))}
                       className="input-field w-full px-3 text-base font-mono font-bold"
                     />
@@ -763,13 +1013,15 @@ export const PosPage: React.FC = () => {
                         onClick={() => setCashTendered(amt)}
                         className="min-h-[38px] px-3 rounded-md border border-[var(--line)] bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-xs font-mono font-semibold text-[var(--text-primary)]"
                       >
-                        {amt === subtotal ? 'Uang Pas' : formatIDR(amt)}
+                        {amt === subtotal ? "Uang Pas" : formatIDR(amt)}
                       </button>
                     ))}
                   </div>
 
                   <div className="p-3 rounded-lg surface-inset flex items-center justify-between text-sm">
-                    <span className="text-[var(--text-secondary)]">Kembalian</span>
+                    <span className="text-[var(--text-secondary)]">
+                      Kembalian
+                    </span>
                     <span className="font-mono font-bold text-[var(--text-primary)]">
                       {formatIDR(Math.max(0, cashTendered - subtotal))}
                     </span>
@@ -777,13 +1029,20 @@ export const PosPage: React.FC = () => {
                 </div>
               )}
 
-              {paymentMethod === 'qris' && (
+              {paymentMethod === "qris" && (
                 <div className="p-4 surface-inset rounded-lg flex flex-col items-center text-center space-y-3">
-                  {qrisStatus === 'paid' ? (
+                  {qrisStatus === "paid" ? (
                     <div className="py-4 space-y-2">
-                      <CheckCircle2 className="w-10 h-10 text-[var(--accent-text)] mx-auto" aria-hidden="true" />
-                      <p className="text-sm font-bold text-[var(--text-primary)]">Pembayaran QRIS Diterima</p>
-                      <p className="text-xs text-[var(--text-secondary)]">Tekan Selesaikan Transaksi untuk mencetak struk.</p>
+                      <CheckCircle2
+                        className="w-10 h-10 text-[var(--accent-text)] mx-auto"
+                        aria-hidden="true"
+                      />
+                      <p className="text-sm font-bold text-[var(--text-primary)]">
+                        Pembayaran QRIS Diterima
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Tekan Selesaikan Transaksi untuk mencetak struk.
+                      </p>
                     </div>
                   ) : qrisPayUrl ? (
                     <>
@@ -791,22 +1050,32 @@ export const PosPage: React.FC = () => {
                         <QRCodeSVG value={qrisPayUrl} size={160} />
                       </div>
                       <p className="text-xs text-[var(--text-secondary)]">
-                        Menunggu pembayaran pelanggan sebesar <strong className="font-mono">{formatIDR(subtotal)}</strong>
+                        Menunggu pembayaran pelanggan sebesar{" "}
+                        <strong className="font-mono">
+                          {formatIDR(subtotal)}
+                        </strong>
                       </p>
                     </>
                   ) : (
-                    <p className="text-xs text-[var(--text-muted)]">Menyiapkan kode QRIS...</p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Menyiapkan kode QRIS...
+                    </p>
                   )}
                 </div>
               )}
 
               <button
                 type="button"
-                disabled={checkoutLoading || (paymentMethod === 'cash' && cashTendered < subtotal)}
+                disabled={
+                  checkoutLoading ||
+                  (paymentMethod === "cash" && cashTendered < subtotal)
+                }
                 onClick={executeCheckout}
                 className="btn-primary w-full text-sm"
               >
-                {checkoutLoading ? 'Memproses Transaksi...' : 'Selesaikan Transaksi'}
+                {checkoutLoading
+                  ? "Memproses Transaksi..."
+                  : "Selesaikan Transaksi"}
               </button>
             </div>
           </div>
@@ -829,7 +1098,10 @@ export const PosPage: React.FC = () => {
             <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
               <div className="flex items-center gap-2 text-[var(--accent-text)]">
                 <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-                <h2 id="receipt-modal-title" className="text-sm font-bold text-[var(--text-primary)]">
+                <h2
+                  id="receipt-modal-title"
+                  className="text-sm font-bold text-[var(--text-primary)]"
+                >
                   Transaksi Berhasil
                 </h2>
               </div>
@@ -843,13 +1115,20 @@ export const PosPage: React.FC = () => {
               </button>
             </div>
 
-            <div id="printable-receipt" className="p-5 bg-white text-zinc-900 font-mono text-xs space-y-3 max-h-[65vh] overflow-y-auto">
+            <div
+              id="printable-receipt"
+              className="p-5 bg-white text-zinc-900 font-mono text-xs space-y-3 max-h-[65vh] overflow-y-auto"
+            >
               <div className="text-center border-b border-dashed border-zinc-300 pb-3">
-                <p className="font-bold text-sm">{user?.business_name || 'Sentosa POS'}</p>
+                <p className="font-bold text-sm">
+                  {user?.business_name || "Sentosa POS"}
+                </p>
                 <p>{completedSale.branch_name}</p>
-                <p className="text-[11px] text-zinc-600 mt-1">{completedSale.receipt_number}</p>
+                <p className="text-[11px] text-zinc-600 mt-1">
+                  {completedSale.receipt_number}
+                </p>
                 <p className="text-[11px] text-zinc-600">
-                  {new Date(completedSale.created_at).toLocaleString('id-ID')}
+                  {new Date(completedSale.created_at).toLocaleString("id-ID")}
                 </p>
               </div>
 
@@ -862,7 +1141,9 @@ export const PosPage: React.FC = () => {
                         {line.quantity} x {formatIDR(line.unit_price)}
                       </p>
                     </div>
-                    <span className="font-semibold shrink-0">{formatIDR(line.subtotal)}</span>
+                    <span className="font-semibold shrink-0">
+                      {formatIDR(line.subtotal)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -873,7 +1154,9 @@ export const PosPage: React.FC = () => {
                   <span>{formatIDR(completedSale.total_amount)}</span>
                 </div>
                 <div className="flex justify-between text-zinc-700">
-                  <span>Bayar ({completedSale.payment_method.toUpperCase()})</span>
+                  <span>
+                    Bayar ({completedSale.payment_method.toUpperCase()})
+                  </span>
                   <span>{formatIDR(completedSale.amount_paid)}</span>
                 </div>
                 <div className="flex justify-between text-zinc-700">
