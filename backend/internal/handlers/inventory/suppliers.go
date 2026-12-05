@@ -123,8 +123,8 @@ func updatePurchaseOrderStatus(c *fiber.Ctx, status string) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "ID purchase order tidak valid"})
 	}
-	res, err := database.Pool.Exec(c.Context(), `UPDATE purchase_orders SET status=$1,approved_by=CASE WHEN $1='approved' THEN $2 ELSE approved_by END,approved_at=CASE WHEN $1='approved' THEN NOW() ELSE approved_at END WHERE id=$3 AND business_id=$4 AND status=CASE WHEN $1='approved' THEN 'draft' ELSE 'approved' END`, status, userID, id, bizID)
-	if err != nil || res.RowsAffected() == 0 {
+	updated, err := inventoryrepo.New(database.Pool).UpdatePurchaseOrderStatus(c.Context(), id, bizID, userID, status)
+	if err != nil || !updated {
 		return c.Status(400).JSON(fiber.Map{"error": "Purchase order tidak ditemukan atau status tidak sesuai"})
 	}
 	database.LogAudit(c.Context(), bizID, &userID, "purchase_order."+status, "purchase_order", id.String(), nil, c.IP(), c.Get("User-Agent"))

@@ -91,3 +91,11 @@ func (r *Repository) ListPurchaseOrders(ctx context.Context, businessID uuid.UUI
 	}
 	return items, rows.Err()
 }
+
+func (r *Repository) UpdatePurchaseOrderStatus(ctx context.Context, id, businessID, userID uuid.UUID, status string) (bool, error) {
+	result, err := r.pool.Exec(ctx, `UPDATE purchase_orders SET status=$1,approved_by=CASE WHEN $1='approved' THEN $2 ELSE approved_by END,approved_at=CASE WHEN $1='approved' THEN NOW() ELSE approved_at END WHERE id=$3 AND business_id=$4 AND status=CASE WHEN $1='approved' THEN 'draft' ELSE 'approved' END`, status, userID, id, businessID)
+	if err != nil {
+		return false, err
+	}
+	return result.RowsAffected() > 0, nil
+}
