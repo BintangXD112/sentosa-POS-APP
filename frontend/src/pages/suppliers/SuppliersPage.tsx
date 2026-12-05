@@ -548,20 +548,20 @@ export const SuppliersPage: React.FC = () => {
 
       {/* Supplier Add/Edit Modal */}
       {poModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 p-4 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="po-modal-title">
-          <form onSubmit={savePurchaseOrder} className="surface-card rounded-xl w-full max-w-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between"><div><h2 id="po-modal-title" className="text-base font-bold text-[var(--text-primary)]">Buat Purchase Order</h2><p className="text-xs text-[var(--text-muted)] mt-1">Pilih barang dan jumlah, lalu tambahkan ke daftar PO.</p></div><button type="button" onClick={() => setPoModalOpen(false)} aria-label="Tutup purchase order" className="w-10 h-10 rounded-lg hover:bg-[var(--surface-3)]"><X className="w-4 h-4 mx-auto" /></button></div>
-            <div><label className="block text-xs font-semibold mb-1">Supplier</label><select value={poSupplierId} onChange={(e) => setPoSupplierId(e.target.value)} className="input-field w-full text-sm"><option value="">Supplier umum</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
-            <div className="p-3 rounded-xl bg-[var(--surface-2)] border border-[var(--line)] space-y-2"><label className="text-xs font-semibold">Tambah barang</label><div className="flex flex-col sm:flex-row gap-2"><select value={poProductId} onChange={(e) => setPoProductId(e.target.value)} className="input-field flex-1 text-sm"><option value="">Pilih produk</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select><input type="number" min="1" value={poQuantity} onChange={(e) => setPoQuantity(Number(e.target.value))} aria-label="Jumlah pesanan" className="input-field sm:w-24 text-sm" /><button type="button" onClick={addPOItem} className="btn-primary text-xs whitespace-nowrap"><Plus className="w-4 h-4 inline mr-1" />Tambahkan</button></div></div>
-            <div className="flex items-center justify-between"><span className="text-xs font-semibold">Daftar barang PO</span><span className="text-xs text-[var(--text-muted)]">{poItems.length} jenis barang</span></div><div className="border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] max-h-[35vh] overflow-y-auto">{poItems.length ? poItems.map((item) => { const product = products.find((p) => p.id === item.productId); return <div key={item.productId} className="flex items-center gap-3 px-3 py-2.5"><span className="flex-1 text-xs text-[var(--text-primary)]">{product?.name || item.productId}<br /><span className="text-[var(--text-muted)]">{product?.sku || ''}</span></span><input type="number" min="1" value={item.quantity} onChange={(e) => setPoItems(poItems.map((x) => x.productId === item.productId ? { ...x, quantity: Number(e.target.value) } : x))} aria-label={`Jumlah ${product?.name || item.productId}`} className="input-field w-24 text-sm text-right" /><button type="button" onClick={() => setPoItems(poItems.filter((x) => x.productId !== item.productId))} aria-label={`Hapus ${product?.name || item.productId}`} className="w-9 h-9 rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"><Trash2 className="w-4 h-4 mx-auto" /></button></div>; }) : <p className="p-4 text-xs text-center text-[var(--text-muted)]">Belum ada barang. Pilih produk lalu klik Tambahkan.</p>}</div>
-            <div className="flex gap-2"><button type="button" onClick={() => setPoModalOpen(false)} className="btn-secondary flex-1 text-xs">Batal</button><button type="submit" disabled={poSaving || !poItems.length} className="btn-primary flex-1 text-xs">{poSaving ? 'Menyimpan...' : 'Simpan PO'}</button></div>
+        <div className="fixed inset-0 z-50 bg-black/50 p-3 sm:p-6 flex items-start sm:items-center justify-center overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="po-modal-title">
+          <form onSubmit={savePurchaseOrder} className="surface-card rounded-2xl w-full max-w-3xl p-4 sm:p-6 space-y-5 shadow-2xl my-auto">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] pb-4"><div className="min-w-0"><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Pengadaan barang</p><h2 id="po-modal-title" className="text-lg font-bold text-[var(--text-primary)] mt-1">Buat Purchase Order</h2><p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">Pilih supplier dan tambahkan barang yang ingin dipesan.</p></div><button type="button" onClick={() => setPoModalOpen(false)} aria-label="Tutup purchase order" className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface-3)]"><X className="w-4 h-4" /></button></div>
+            <div><label className="block text-xs font-semibold mb-1.5">Supplier</label><select value={poSupplierId} onChange={(e) => setPoSupplierId(e.target.value)} className="input-field w-full text-sm"><option value="">Supplier umum</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+            <div className="p-4 rounded-xl bg-[var(--surface-2)] border border-[var(--line)] space-y-3"><div><p className="text-xs font-semibold text-[var(--text-primary)]">Tambah barang</p><p className="text-[11px] text-[var(--text-muted)] mt-0.5">Barang yang sama akan digabung otomatis.</p></div><div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_6rem_auto] gap-2"><select value={poProductId} onChange={(e) => setPoProductId(e.target.value)} className="input-field min-w-0 text-sm"><option value="">Pilih produk</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select><input type="number" min="1" value={poQuantity} onChange={(e) => setPoQuantity(Number(e.target.value))} aria-label="Jumlah pesanan" className="input-field w-full text-sm" /><button type="button" onClick={addPOItem} className="btn-primary w-full sm:w-auto text-xs whitespace-nowrap"><Plus className="w-4 h-4 inline mr-1" />Tambahkan</button></div></div>
+            <div><div className="flex items-center justify-between mb-2"><span className="text-xs font-semibold">Daftar barang PO</span><span className="text-xs text-[var(--text-muted)]">{poItems.length} jenis barang</span></div><div className="border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] max-h-[35vh] overflow-y-auto">{poItems.length ? poItems.map((item) => { const product = products.find((p) => p.id === item.productId); return <div key={item.productId} className="grid grid-cols-[minmax(0,1fr)_5.5rem_2.25rem] items-center gap-2 sm:gap-3 px-3 sm:px-4 py-3"><div className="min-w-0 text-xs text-[var(--text-primary)]"><p className="font-semibold break-words">{product?.name || item.productId}</p><p className="text-[var(--text-muted)] mt-0.5 truncate">{product?.sku || 'Tanpa SKU'}</p></div><input type="number" min="1" value={item.quantity} onChange={(e) => setPoItems(poItems.map((x) => x.productId === item.productId ? { ...x, quantity: Number(e.target.value) } : x))} aria-label={`Jumlah ${product?.name || item.productId}`} className="input-field w-full text-sm text-right" /><button type="button" onClick={() => setPoItems(poItems.filter((x) => x.productId !== item.productId))} aria-label={`Hapus ${product?.name || item.productId}`} className="w-9 h-9 rounded-lg flex items-center justify-center text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"><Trash2 className="w-4 h-4" /></button></div>; }) : <p className="p-5 text-xs text-center text-[var(--text-muted)]">Belum ada barang. Pilih produk lalu klik Tambahkan.</p>}</div></div>
+            <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end border-t border-[var(--line)] pt-4"><button type="button" onClick={() => setPoModalOpen(false)} className="btn-secondary w-full sm:w-auto sm:min-w-32 text-xs">Batal</button><button type="submit" disabled={poSaving || !poItems.length} className="btn-primary w-full sm:w-auto sm:min-w-40 text-xs">{poSaving ? 'Menyimpan...' : 'Simpan PO'}</button></div>
           </form>
         </div>
       )}
 
       {supplierModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-6 bg-black/60"
           role="dialog"
           aria-modal="true"
           aria-labelledby="supplier-modal-title"
@@ -569,13 +569,11 @@ export const SuppliersPage: React.FC = () => {
         >
           <form
             onSubmit={handleSaveSupplier}
-            className="surface-card rounded-xl w-full max-w-md p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="surface-card rounded-2xl w-full max-w-lg p-4 sm:p-6 space-y-5 shadow-2xl my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <h2 id="supplier-modal-title" className="text-base font-bold text-[var(--text-primary)]">
-                {editingSupplier ? 'Edit Supplier' : 'Tambah Supplier Baru'}
-              </h2>
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] pb-4">
+              <div className="min-w-0"><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Data pemasok</p><h2 id="supplier-modal-title" className="text-lg font-bold text-[var(--text-primary)] mt-1">{editingSupplier ? 'Edit Supplier' : 'Tambah Supplier Baru'}</h2><p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">Lengkapi informasi supplier untuk memudahkan pengadaan.</p></div>
               <button
                 type="button"
                 onClick={() => setSupplierModalOpen(false)}
@@ -673,7 +671,7 @@ export const SuppliersPage: React.FC = () => {
       {/* Restock Modal */}
       {restockModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-6 bg-black/60"
           role="dialog"
           aria-modal="true"
           aria-labelledby="restock-modal-title"
@@ -681,18 +679,16 @@ export const SuppliersPage: React.FC = () => {
         >
           <form
             onSubmit={handleExecuteRestock}
-            className="surface-card rounded-xl w-full max-w-lg p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="surface-card rounded-2xl w-full max-w-2xl p-4 sm:p-6 space-y-5 shadow-2xl my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
-              <h2 id="restock-modal-title" className="text-base font-bold text-[var(--text-primary)]">
-                Catat Pasokan Barang Masuk
-              </h2>
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] pb-4">
+              <div className="min-w-0"><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Penerimaan stok</p><h2 id="restock-modal-title" className="text-lg font-bold text-[var(--text-primary)] mt-1">Catat Pasokan Barang Masuk</h2><p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">Catat barang yang diterima agar stok cabang langsung bertambah.</p></div>
               <button
                 type="button"
                 onClick={() => setRestockModalOpen(false)}
                 aria-label="Tutup form pasokan"
-                className="w-10 h-10 flex items-center justify-center rounded-lg text-[var(--text-secondary)]"
+                className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -709,7 +705,7 @@ export const SuppliersPage: React.FC = () => {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="restock-supplier" className="block text-xs font-semibold text-[var(--text-primary)] mb-1">
                   Supplier
@@ -743,7 +739,7 @@ export const SuppliersPage: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-semibold text-[var(--text-primary)]">Daftar Barang</span>
                 <button
                   type="button"
@@ -758,8 +754,9 @@ export const SuppliersPage: React.FC = () => {
                   + Tambah Baris
                 </button>
               </div>
+              <div className="border border-[var(--line)] rounded-xl divide-y divide-[var(--line)] overflow-hidden">
               {restockItems.map((it) => (
-                <div key={it.id} className="flex items-center gap-2">
+                <div key={it.id} className="grid grid-cols-[minmax(0,1fr)_5.5rem_2.25rem] items-center gap-2 px-3 py-3">
                   <select
                     aria-label="Pilih produk"
                     value={it.productId}
@@ -768,7 +765,7 @@ export const SuppliersPage: React.FC = () => {
                         prev.map((row) => (row.id === it.id ? { ...row, productId: e.target.value } : row))
                       )
                     }
-                    className="input-field flex-1 px-3 text-xs"
+                    className="input-field min-w-0 w-full px-3 text-xs"
                   >
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -788,20 +785,21 @@ export const SuppliersPage: React.FC = () => {
                         )
                       )
                     }
-                    className="input-field w-24 px-3 text-xs font-mono"
+                    className="input-field w-full px-3 text-xs font-mono text-right"
                   />
                   {restockItems.length > 1 && (
                     <button
                       type="button"
                       onClick={() => setRestockItems((prev) => prev.filter((row) => row.id !== it.id))}
                       aria-label="Hapus baris"
-                      className="w-10 h-10 flex items-center justify-center text-[var(--danger-text)]"
+                      className="w-9 h-9 flex items-center justify-center rounded-lg text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
                 </div>
               ))}
+              </div>
             </div>
 
             <div>
@@ -817,11 +815,11 @@ export const SuppliersPage: React.FC = () => {
               />
             </div>
 
-            <div className="flex gap-2 pt-2">
-              <button type="button" onClick={() => setRestockModalOpen(false)} className="btn-secondary flex-1 text-xs">
+            <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end border-t border-[var(--line)] pt-4">
+              <button type="button" onClick={() => setRestockModalOpen(false)} className="btn-secondary w-full sm:w-auto sm:min-w-32 text-xs">
                 Batal
               </button>
-              <button type="submit" disabled={restockSaving} className="btn-primary flex-1 text-xs">
+              <button type="submit" disabled={restockSaving} className="btn-primary w-full sm:w-auto sm:min-w-40 text-xs">
                 {restockSaving ? 'Menyimpan...' : 'Simpan Pasokan'}
               </button>
             </div>
