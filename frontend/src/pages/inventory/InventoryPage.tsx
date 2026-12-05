@@ -18,6 +18,7 @@ import { apiRequest } from '../../api/client';
 import { inventoryApi } from '../../api/inventory';
 import { PageTabs } from '../../components/ui/PageTabs';
 import { useInventoryFlows } from '../../hooks/useInventoryFlows';
+import { StocktakePanel, TransferPanel } from '../../components/inventory/InventoryFlowPanels';
 import { useAuthStore } from '../../store/authStore';
 import { exportInventoryReportPdf } from '../../utils/pdfExport';
 import type { InventoryMovement } from '../../types';
@@ -410,14 +411,7 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'stocktakes' && !canManageInventoryFlows ? null : activeTab === 'stocktakes' ? (
-        <div className="surface-card rounded-2xl overflow-hidden"><div className="p-4 sm:p-5 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Audit inventaris</p><h2 className="font-semibold text-[var(--text-primary)] mt-1">Stock Opname</h2><p className="text-xs text-[var(--text-muted)] mt-1">Catat hitung fisik dan ajukan penyesuaian stok.</p></div><button type="button" onClick={openStocktake} className="btn-primary inline-flex items-center justify-center min-h-[42px] w-full sm:w-auto px-5 text-xs whitespace-nowrap">Mulai Opname</button></div><div className="divide-y divide-[var(--line)]">{stocktakes.length === 0 ? <p className="p-10 text-center text-sm text-[var(--text-muted)]">Belum ada stock opname.</p> : stocktakes.map((s) => <div key={s.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div className="min-w-0"><p className="font-mono text-sm text-[var(--text-primary)]">#{s.id.slice(0, 8)}</p><p className="text-xs text-[var(--text-secondary)] mt-1">{s.line_count} produk · <span className="capitalize">{s.status}</span></p></div>{s.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => approveStocktake(s.id)} className="btn-primary inline-flex items-center justify-center min-h-[42px] w-full sm:w-auto px-5 text-xs whitespace-nowrap">Setujui Opname</button>}</div>)}</div></div>
-      ) : activeTab === 'transfers' ? (
-        <div className="surface-card rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Perpindahan antar cabang</p><h2 className="font-semibold text-[var(--text-primary)] mt-1">Transfer Stok</h2><p className="text-xs text-[var(--text-muted)] mt-1">Kirim stok ke cabang lain dan konfirmasi penerimaan.</p></div><button type="button" onClick={openTransfer} className="btn-primary inline-flex items-center justify-center min-h-[42px] w-full sm:w-auto px-5 text-xs whitespace-nowrap">Buat Transfer</button></div>
-          <div className="divide-y divide-[var(--line)]">{transfers.length === 0 ? <p className="p-10 text-center text-sm text-[var(--text-muted)]">Belum ada transfer stok.</p> : transfers.map((t) => <div key={t.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold text-[var(--text-primary)] break-words">{t.from_branch} → {t.to_branch}</p><p className="text-xs text-[var(--text-secondary)] mt-1">{t.total_quantity} unit · <span className="capitalize">{t.status}</span></p></div><div className="w-full sm:w-32 shrink-0">{t.status === 'draft' && <button type="button" onClick={() => updateTransfer(t.id, 'dispatch')} className="btn-secondary inline-flex items-center justify-center min-h-[42px] w-full px-4 text-xs whitespace-nowrap">Kirim</button>}{t.status === 'dispatched' && <button type="button" onClick={() => updateTransfer(t.id, 'receive')} className="btn-primary inline-flex items-center justify-center min-h-[42px] w-full px-4 text-xs whitespace-nowrap">Terima</button>}</div></div>)}</div>
-        </div>
-      ) : <>
+      {activeTab === 'stocktakes' && !canManageInventoryFlows ? null : activeTab === 'stocktakes' ? <StocktakePanel items={stocktakes} canApprove={user?.role === 'owner' || user?.role === 'branch_manager'} onStart={openStocktake} onApprove={approveStocktake} /> : activeTab === 'transfers' ? <TransferPanel items={transfers} onStart={openTransfer} onUpdate={updateTransfer} /> : <>
       {/* Mobile Card List */}
       <div className="md:hidden space-y-3">
         {loading ? (

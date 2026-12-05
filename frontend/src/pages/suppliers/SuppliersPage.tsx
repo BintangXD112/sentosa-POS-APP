@@ -23,6 +23,7 @@ import { useAuthStore } from '../../store/authStore';
 import type { Supplier } from '../../types';
 import { PageTabs } from '../../components/ui/PageTabs';
 import { useSupplierResources } from '../../hooks/useSupplierResources';
+import { PurchaseOrderPanel } from '../../components/suppliers/PurchaseOrderPanel';
 
 export const SuppliersPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
@@ -303,17 +304,7 @@ export const SuppliersPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'purchase-orders' ? (
-        <div className="surface-card rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Pengadaan</p><h2 className="font-semibold text-[var(--text-primary)] mt-1">Purchase Order</h2><p className="text-xs text-[var(--text-muted)] mt-1">Buat, setujui, dan terima pesanan supplier.</p></div>
-            <button type="button" onClick={openPurchaseOrder} className="btn-primary inline-flex items-center justify-center min-h-[42px] w-full sm:w-auto px-5 text-xs whitespace-nowrap">Buat PO</button>
-          </div>
-          <div className="divide-y divide-[var(--line)]">
-            {purchaseOrders.length === 0 ? <p className="p-10 text-center text-sm text-[var(--text-muted)]">Belum ada purchase order.</p> : purchaseOrders.map((po) => <div key={po.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div className="min-w-0"><p className="font-mono font-semibold text-sm text-[var(--text-primary)]">{po.order_number}</p><p className="text-xs text-[var(--text-secondary)] mt-1 truncate">{po.supplier_name || 'Supplier umum'} · {po.total_quantity} unit</p></div><div className="flex flex-wrap items-center gap-2 sm:justify-end"><span className="px-2 py-1 rounded-md bg-[var(--surface-2)] border border-[var(--line)] text-xs font-semibold text-[var(--accent-text)] capitalize">{po.status}</span><div className="w-28 shrink-0">{po.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => updatePO(po.id, 'approve')} className="btn-secondary inline-flex items-center justify-center min-h-[42px] w-full px-4 text-xs whitespace-nowrap">Setujui</button>}{po.status === 'approved' && <button type="button" onClick={() => updatePO(po.id, 'receive')} className="btn-primary inline-flex items-center justify-center min-h-[42px] w-full px-4 text-xs whitespace-nowrap">Terima</button>}</div></div></div>)}
-          </div>
-        </div>
-      ) : activeTab === 'suppliers' ? (
+      {activeTab === 'purchase-orders' ? <PurchaseOrderPanel items={purchaseOrders} canApprove={user?.role === 'owner' || user?.role === 'branch_manager'} onCreate={openPurchaseOrder} onUpdate={updatePO} /> : activeTab === 'suppliers' ? (
         loading ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[...Array(6)].map((_, i) => (
