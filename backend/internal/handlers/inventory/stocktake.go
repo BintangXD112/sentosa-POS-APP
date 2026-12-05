@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -44,26 +45,11 @@ func CreateStocktake(c *fiber.Ctx) error {
 	if err := inventoryservice.ValidateStocktakeLines(lines); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
-	tx, err := database.Pool.Begin(c.Context())
+	id, err := inventoryrepo.New(database.Pool).CreateStocktake(c.Context(), biz, user, branch, strings.TrimSpace(req.Notes), lines)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai stock opname"})
-	}
-	defer tx.Rollback(c.Context())
-	id := uuid.New()
-	if _, err = tx.Exec(c.Context(), `INSERT INTO stock_opnames(id,business_id,branch_id,notes,created_by) VALUES($1,$2,$3,$4,$5)`, id, biz, branch, strings.TrimSpace(req.Notes), user); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal membuat stock opname"})
-	}
-	for _, line := range req.Items {
-		var system int
-		if err = tx.QueryRow(c.Context(), `SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2`, branch, line.ProductID).Scan(&system); err != nil {
+		if errors.Is(err, inventoryrepo.ErrProductNotInBranch) {
 			return c.Status(400).JSON(fiber.Map{"error": "Produk tidak memiliki stok di cabang ini"})
 		}
-		difference := line.CountedQuantity - system
-		if _, err = tx.Exec(c.Context(), `INSERT INTO stock_opname_lines(opname_id,product_id,system_quantity,counted_quantity,difference) VALUES($1,$2,$3,$4,$5)`, id, line.ProductID, system, line.CountedQuantity, difference); err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal menyimpan hasil hitung"})
-		}
-	}
-	if err = tx.Commit(c.Context()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyimpan stock opname"})
 	}
 	return c.Status(201).JSON(fiber.Map{"id": id, "status": "draft"})

@@ -2,13 +2,17 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	inventoryservice "pos-backend/internal/services/inventory"
 )
 
 type Repository struct{ pool *pgxpool.Pool }
+
+var ErrProductNotInBranch = errors.New("produk tidak memiliki stok di cabang ini")
 
 func New(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
@@ -98,4 +102,30 @@ func (r *Repository) UpdatePurchaseOrderStatus(ctx context.Context, id, business
 		return false, err
 	}
 	return result.RowsAffected() > 0, nil
+}
+
+func (r *Repository) CreateStocktake(ctx context.Context, businessID, userID, branchID uuid.UUID, notes string, lines []inventoryservice.StocktakeLine) (uuid.UUID, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
+	id := uuid.New()
+	if _, err = tx.Exec(ctx, `INSERT INTO stock_opnames(id,business_id,branch_id,notes,created_by) VALUES($1,$2,$3,$4,$5)`, id, businessID, branchID, notes, userID); err != nil {
+		return uuid.Nil, err
+	}
+	for _, line := range lines {
+		var system int
+		if err = tx.QueryRow(ctx, `SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2`, branchID, line.ProductID).Scan(&system); err != nil {
+			return uuid.Nil, ErrProductNotInBranch
+		}
+		difference := line.CountedQuantity - system
+		if _, err = tx.Exec(ctx, `INSERT INTO stock_opname_lines(opname_id,product_id,system_quantity,counted_quantity,difference) VALUES($1,$2,$3,$4,$5)`, id, line.ProductID, system, line.CountedQuantity, difference); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
 }
