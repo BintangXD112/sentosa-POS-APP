@@ -301,7 +301,7 @@ export const SuppliersPage: React.FC = () => {
       </header>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div role="tablist" aria-label="Tab supplier" className="inline-flex bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start">
+        <div role="tablist" aria-label="Tab supplier" className="flex flex-wrap bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start">
           <button
             type="button"
             role="tab"
@@ -388,12 +388,12 @@ export const SuppliersPage: React.FC = () => {
 
       {activeTab === 'purchase-orders' ? (
         <div className="surface-card rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
-            <div><h2 className="font-semibold text-[var(--text-primary)]">Purchase Order</h2><p className="text-xs text-[var(--text-muted)] mt-1">Buat, setujui, dan terima pesanan supplier.</p></div>
-            <button type="button" onClick={openPurchaseOrder} className="btn-primary text-xs">Buat PO</button>
+          <div className="p-4 sm:p-5 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Pengadaan</p><h2 className="font-semibold text-[var(--text-primary)] mt-1">Purchase Order</h2><p className="text-xs text-[var(--text-muted)] mt-1">Buat, setujui, dan terima pesanan supplier.</p></div>
+            <button type="button" onClick={openPurchaseOrder} className="btn-primary w-full sm:w-auto text-xs">Buat PO</button>
           </div>
           <div className="divide-y divide-[var(--line)]">
-            {purchaseOrders.length === 0 ? <p className="p-8 text-center text-sm text-[var(--text-muted)]">Belum ada purchase order.</p> : purchaseOrders.map((po) => <div key={po.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="font-mono font-semibold text-sm text-[var(--text-primary)]">{po.order_number}</p><p className="text-xs text-[var(--text-secondary)]">{po.supplier_name || 'Supplier umum'} · {po.total_quantity} unit</p></div><div className="flex items-center gap-2"><span className="text-xs font-semibold text-[var(--accent-text)]">{po.status}</span>{po.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => updatePO(po.id, 'approve')} className="btn-secondary text-xs">Setujui</button>}{po.status === 'approved' && <button type="button" onClick={() => updatePO(po.id, 'receive')} className="btn-primary text-xs">Terima</button>}</div></div>)}
+            {purchaseOrders.length === 0 ? <p className="p-10 text-center text-sm text-[var(--text-muted)]">Belum ada purchase order.</p> : purchaseOrders.map((po) => <div key={po.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div className="min-w-0"><p className="font-mono font-semibold text-sm text-[var(--text-primary)]">{po.order_number}</p><p className="text-xs text-[var(--text-secondary)] mt-1 truncate">{po.supplier_name || 'Supplier umum'} · {po.total_quantity} unit</p></div><div className="flex flex-wrap items-center gap-2 sm:justify-end"><span className="px-2 py-1 rounded-md bg-[var(--surface-2)] border border-[var(--line)] text-xs font-semibold text-[var(--accent-text)] capitalize">{po.status}</span>{po.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => updatePO(po.id, 'approve')} className="btn-secondary text-xs">Setujui</button>}{po.status === 'approved' && <button type="button" onClick={() => updatePO(po.id, 'receive')} className="btn-primary text-xs">Terima</button>}</div></div>)}
           </div>
         </div>
       ) : activeTab === 'suppliers' ? (

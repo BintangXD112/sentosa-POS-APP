@@ -354,13 +354,6 @@ export const InventoryPage: React.FC = () => {
             <FileDown className="w-4 h-4" aria-hidden="true" />
             <span>Ekspor PDF</span>
           </button>
-          {canManageInventoryFlows && <button type="button" role="tab" aria-selected={activeTab === 'transfers'} onClick={() => { setActiveTab('transfers'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'transfers' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
-            <Send className="w-4 h-4" aria-hidden="true" /><span>Transfer Stok</span>
-          </button>}
-          {canManageInventoryFlows && <button type="button" role="tab" aria-selected={activeTab === 'stocktakes'} onClick={() => { setActiveTab('stocktakes'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${activeTab === 'stocktakes' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
-            <Edit3 className="w-4 h-4" aria-hidden="true" /><span>Stock Opname</span>
-          </button>}
-
           {canManageProducts && (
             <button
               type="button"
@@ -376,7 +369,7 @@ export const InventoryPage: React.FC = () => {
 
       {/* Tabs & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div role="tablist" aria-label="Tampilan inventaris" className="inline-flex bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start">
+        <div role="tablist" aria-label="Tampilan inventaris" className="flex flex-wrap bg-[var(--surface-2)] border border-[var(--line)] p-1 rounded-lg self-start">
           <button
             type="button"
             role="tab"
@@ -394,6 +387,14 @@ export const InventoryPage: React.FC = () => {
             <Boxes className="w-4 h-4" aria-hidden="true" />
             <span>Stok Produk</span>
           </button>
+          {canManageInventoryFlows && <>
+            <button type="button" role="tab" aria-selected={activeTab === 'transfers'} onClick={() => { setActiveTab('transfers'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${activeTab === 'transfers' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
+              <Send className="w-4 h-4" aria-hidden="true" /><span>Transfer Stok</span>
+            </button>
+            <button type="button" role="tab" aria-selected={activeTab === 'stocktakes'} onClick={() => { setActiveTab('stocktakes'); setPage(1); }} className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${activeTab === 'stocktakes' ? 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--line)] shadow-xs' : 'text-[var(--text-secondary)]'}`}>
+              <Edit3 className="w-4 h-4" aria-hidden="true" /><span>Stock Opname</span>
+            </button>
+          </>}
           <button
             type="button"
             role="tab"
@@ -455,11 +456,11 @@ export const InventoryPage: React.FC = () => {
       )}
 
       {activeTab === 'stocktakes' && !canManageInventoryFlows ? null : activeTab === 'stocktakes' ? (
-        <div className="surface-card rounded-xl overflow-hidden"><div className="p-4 border-b border-[var(--line)] flex items-center justify-between"><div><h2 className="font-semibold text-[var(--text-primary)]">Stock Opname</h2><p className="text-xs text-[var(--text-muted)] mt-1">Catat hitung fisik dan ajukan penyesuaian stok.</p></div><button type="button" onClick={openStocktake} className="btn-primary text-xs">Mulai Opname</button></div><div className="divide-y divide-[var(--line)]">{stocktakes.length === 0 ? <p className="p-8 text-center text-sm text-[var(--text-muted)]">Belum ada stock opname.</p> : stocktakes.map((s) => <div key={s.id} className="p-4 flex items-center justify-between gap-3"><div><p className="font-mono text-sm text-[var(--text-primary)]">{s.id.slice(0, 8)}</p><p className="text-xs text-[var(--text-secondary)]">{s.line_count} produk · {s.status}</p></div>{s.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => approveStocktake(s.id)} className="btn-primary text-xs">Setujui</button>}</div>)}</div></div>
+        <div className="surface-card rounded-2xl overflow-hidden"><div className="p-4 sm:p-5 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Audit inventaris</p><h2 className="font-semibold text-[var(--text-primary)] mt-1">Stock Opname</h2><p className="text-xs text-[var(--text-muted)] mt-1">Catat hitung fisik dan ajukan penyesuaian stok.</p></div><button type="button" onClick={openStocktake} className="btn-primary w-full sm:w-auto text-xs">Mulai Opname</button></div><div className="divide-y divide-[var(--line)]">{stocktakes.length === 0 ? <p className="p-10 text-center text-sm text-[var(--text-muted)]">Belum ada stock opname.</p> : stocktakes.map((s) => <div key={s.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div className="min-w-0"><p className="font-mono text-sm text-[var(--text-primary)]">#{s.id.slice(0, 8)}</p><p className="text-xs text-[var(--text-secondary)] mt-1">{s.line_count} produk · <span className="capitalize">{s.status}</span></p></div>{s.status === 'draft' && (user?.role === 'owner' || user?.role === 'branch_manager') && <button type="button" onClick={() => approveStocktake(s.id)} className="btn-primary w-full sm:w-auto text-xs">Setujui Opname</button>}</div>)}</div></div>
       ) : activeTab === 'transfers' ? (
         <div className="surface-card rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-[var(--line)] flex items-center justify-between"><div><h2 className="font-semibold text-[var(--text-primary)]">Transfer Stok</h2><p className="text-xs text-[var(--text-muted)] mt-1">Kirim stok ke cabang lain dan konfirmasi penerimaan.</p></div><button type="button" onClick={openTransfer} className="btn-primary text-xs">Buat Transfer</button></div>
-          <div className="divide-y divide-[var(--line)]">{transfers.length === 0 ? <p className="p-8 text-center text-sm text-[var(--text-muted)]">Belum ada transfer stok.</p> : transfers.map((t) => <div key={t.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="text-sm font-semibold text-[var(--text-primary)]">{t.from_branch} → {t.to_branch}</p><p className="text-xs text-[var(--text-secondary)]">{t.total_quantity} unit · {t.status}</p></div><div className="flex gap-2">{t.status === 'draft' && <button type="button" onClick={() => updateTransfer(t.id, 'dispatch')} className="btn-secondary text-xs">Kirim</button>}{t.status === 'dispatched' && <button type="button" onClick={() => updateTransfer(t.id, 'receive')} className="btn-primary text-xs">Terima</button>}</div></div>)}</div>
+          <div className="p-4 sm:p-5 border-b border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[0.16em] text-[var(--accent-text)] font-bold">Perpindahan antar cabang</p><h2 className="font-semibold text-[var(--text-primary)] mt-1">Transfer Stok</h2><p className="text-xs text-[var(--text-muted)] mt-1">Kirim stok ke cabang lain dan konfirmasi penerimaan.</p></div><button type="button" onClick={openTransfer} className="btn-primary w-full sm:w-auto text-xs">Buat Transfer</button></div>
+          <div className="divide-y divide-[var(--line)]">{transfers.length === 0 ? <p className="p-10 text-center text-sm text-[var(--text-muted)]">Belum ada transfer stok.</p> : transfers.map((t) => <div key={t.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold text-[var(--text-primary)] break-words">{t.from_branch} → {t.to_branch}</p><p className="text-xs text-[var(--text-secondary)] mt-1">{t.total_quantity} unit · <span className="capitalize">{t.status}</span></p></div><div className="flex gap-2">{t.status === 'draft' && <button type="button" onClick={() => updateTransfer(t.id, 'dispatch')} className="btn-secondary w-full sm:w-auto text-xs">Kirim</button>}{t.status === 'dispatched' && <button type="button" onClick={() => updateTransfer(t.id, 'receive')} className="btn-primary w-full sm:w-auto text-xs">Terima</button>}</div></div>)}</div>
         </div>
       ) : <>
       {/* Mobile Card List */}
