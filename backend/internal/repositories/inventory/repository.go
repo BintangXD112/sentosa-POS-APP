@@ -15,6 +15,7 @@ type Repository struct{ pool *pgxpool.Pool }
 var ErrProductNotInBranch = errors.New("produk tidak memiliki stok di cabang ini")
 var ErrPurchaseOrderConflict = errors.New("nomor purchase order sudah digunakan atau data supplier tidak valid")
 var ErrPurchaseOrderProductInvalid = errors.New("produk purchase order tidak valid atau bukan milik bisnis ini")
+var ErrTransferStockInsufficient = errors.New("stok tidak mencukupi untuk transfer")
 
 func New(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
@@ -156,6 +157,40 @@ func (r *Repository) CreatePurchaseOrder(ctx context.Context, input PurchaseOrde
 		result, execErr := tx.Exec(ctx, `INSERT INTO purchase_order_lines(purchase_order_id,product_id,quantity) SELECT $1,id,$3 FROM products WHERE id=$2 AND business_id=$4`, id, line.ProductID, line.Quantity, input.BusinessID)
 		if execErr != nil || result.RowsAffected() == 0 {
 			return uuid.Nil, ErrPurchaseOrderProductInvalid
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+type TransferCreate struct {
+	BusinessID uuid.UUID
+	UserID     uuid.UUID
+	FromBranch uuid.UUID
+	ToBranch   uuid.UUID
+	Notes      string
+	Items      []inventoryservice.TransferLine
+}
+
+func (r *Repository) CreateTransfer(ctx context.Context, input TransferCreate) (uuid.UUID, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
+	id := uuid.New()
+	if _, err = tx.Exec(ctx, `INSERT INTO stock_transfers(id,business_id,from_branch_id,to_branch_id,status,notes,created_by) VALUES($1,$2,$3,$4,'draft',$5,$6)`, id, input.BusinessID, input.FromBranch, input.ToBranch, input.Notes, input.UserID); err != nil {
+		return uuid.Nil, err
+	}
+	for _, line := range input.Items {
+		var stock int
+		if err = tx.QueryRow(ctx, `SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2`, input.FromBranch, line.ProductID).Scan(&stock); err != nil || stock < line.Quantity {
+			return uuid.Nil, ErrTransferStockInsufficient
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO stock_transfer_lines(transfer_id,product_id,quantity) VALUES($1,$2,$3)`, id, line.ProductID, line.Quantity); err != nil {
+			return uuid.Nil, err
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {

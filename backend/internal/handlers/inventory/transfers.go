@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"errors"
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"pos-backend/internal/database"
@@ -48,25 +49,11 @@ func CreateTransfer(c *fiber.Ctx) error {
 	if err := database.Pool.QueryRow(c.Context(), `SELECT EXISTS(SELECT 1 FROM branches WHERE id=$1 AND business_id=$2 AND is_active)`, req.ToBranchID, bizID).Scan(&exists); err != nil || !exists {
 		return c.Status(400).JSON(fiber.Map{"error": "Cabang tujuan tidak valid"})
 	}
-	tx, err := database.Pool.Begin(c.Context())
+	id, err := inventoryrepo.New(database.Pool).CreateTransfer(c.Context(), inventoryrepo.TransferCreate{BusinessID: bizID, UserID: userID, FromBranch: fromID, ToBranch: req.ToBranchID, Notes: strings.TrimSpace(req.Notes), Items: lines})
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai transaksi"})
-	}
-	defer tx.Rollback(c.Context())
-	id := uuid.New()
-	if _, err = tx.Exec(c.Context(), `INSERT INTO stock_transfers(id,business_id,from_branch_id,to_branch_id,status,notes,created_by) VALUES($1,$2,$3,$4,'draft',$5,$6)`, id, bizID, fromID, req.ToBranchID, strings.TrimSpace(req.Notes), userID); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": "Gagal membuat transfer"})
-	}
-	for _, line := range req.Items {
-		var stock int
-		if err = tx.QueryRow(c.Context(), `SELECT stock_quantity FROM branch_inventory WHERE branch_id=$1 AND product_id=$2`, fromID, line.ProductID).Scan(&stock); err != nil || stock < line.Quantity {
+		if errors.Is(err, inventoryrepo.ErrTransferStockInsufficient) {
 			return c.Status(400).JSON(fiber.Map{"error": "Stok tidak mencukupi untuk transfer"})
 		}
-		if _, err = tx.Exec(c.Context(), `INSERT INTO stock_transfer_lines(transfer_id,product_id,quantity) VALUES($1,$2,$3)`, id, line.ProductID, line.Quantity); err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "Gagal menyimpan item transfer"})
-		}
-	}
-	if err = tx.Commit(c.Context()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyimpan transfer"})
 	}
 	database.LogAudit(c.Context(), bizID, &userID, "inventory.transfer.create", "stock_transfer", id.String(), nil, c.IP(), c.Get("User-Agent"))
