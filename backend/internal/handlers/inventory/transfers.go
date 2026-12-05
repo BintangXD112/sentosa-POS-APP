@@ -4,9 +4,9 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"pos-backend/internal/database"
+	inventoryrepo "pos-backend/internal/repositories/inventory"
 	inventoryservice "pos-backend/internal/services/inventory"
 	"strings"
-	"time"
 )
 
 type TransferLineInput struct {
@@ -22,29 +22,11 @@ type TransferInput struct {
 func ListTransfers(c *fiber.Ctx) error {
 	bizID := c.Locals("business_id").(uuid.UUID)
 	branchID := c.Locals("branch_id").(uuid.UUID)
-	rows, err := database.Pool.Query(c.Context(), `SELECT st.id,st.status,fb.name,tb.name,st.notes,st.created_at,COUNT(stl.id),COALESCE(SUM(stl.quantity),0) FROM stock_transfers st JOIN branches fb ON fb.id=st.from_branch_id JOIN branches tb ON tb.id=st.to_branch_id LEFT JOIN stock_transfer_lines stl ON stl.transfer_id=st.id WHERE st.business_id=$1 AND (st.from_branch_id=$2 OR st.to_branch_id=$2) GROUP BY st.id,fb.name,tb.name ORDER BY st.created_at DESC LIMIT 100`, bizID, branchID)
+	items, err := inventoryrepo.New(database.Pool).ListTransfers(c.Context(), bizID, branchID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal mengambil transfer stok: " + err.Error()})
 	}
-	defer rows.Close()
-	type item struct {
-		ID            uuid.UUID `json:"id"`
-		Status        string    `json:"status"`
-		FromBranch    string    `json:"from_branch"`
-		ToBranch      string    `json:"to_branch"`
-		Notes         string    `json:"notes"`
-		CreatedAt     time.Time `json:"created_at"`
-		LineCount     int       `json:"line_count"`
-		TotalQuantity int       `json:"total_quantity"`
-	}
-	out := []item{}
-	for rows.Next() {
-		var x item
-		if err := rows.Scan(&x.ID, &x.Status, &x.FromBranch, &x.ToBranch, &x.Notes, &x.CreatedAt, &x.LineCount, &x.TotalQuantity); err == nil {
-			out = append(out, x)
-		}
-	}
-	return c.JSON(fiber.Map{"transfers": out})
+	return c.JSON(fiber.Map{"transfers": items})
 }
 
 func CreateTransfer(c *fiber.Ctx) error {

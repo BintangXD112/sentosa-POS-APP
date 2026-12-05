@@ -2,11 +2,11 @@ package inventory
 
 import (
 	"strings"
-	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"pos-backend/internal/database"
+	inventoryrepo "pos-backend/internal/repositories/inventory"
 	inventoryservice "pos-backend/internal/services/inventory"
 )
 
@@ -22,26 +22,11 @@ type StocktakeInput struct {
 func ListStocktakes(c *fiber.Ctx) error {
 	biz := c.Locals("business_id").(uuid.UUID)
 	branch := c.Locals("branch_id").(uuid.UUID)
-	rows, err := database.Pool.Query(c.Context(), `SELECT so.id,so.status,COALESCE(so.notes,''),so.created_at,COUNT(sol.id) FROM stock_opnames so LEFT JOIN stock_opname_lines sol ON sol.opname_id=so.id WHERE so.business_id=$1 AND so.branch_id=$2 GROUP BY so.id ORDER BY so.created_at DESC LIMIT 100`, biz, branch)
+	items, err := inventoryrepo.New(database.Pool).ListStocktakes(c.Context(), biz, branch)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal mengambil stock opname"})
 	}
-	defer rows.Close()
-	type item struct {
-		ID        uuid.UUID `json:"id"`
-		Status    string    `json:"status"`
-		Notes     string    `json:"notes"`
-		CreatedAt time.Time `json:"created_at"`
-		LineCount int       `json:"line_count"`
-	}
-	out := []item{}
-	for rows.Next() {
-		var x item
-		if rows.Scan(&x.ID, &x.Status, &x.Notes, &x.CreatedAt, &x.LineCount) == nil {
-			out = append(out, x)
-		}
-	}
-	return c.JSON(fiber.Map{"stock_opnames": out})
+	return c.JSON(fiber.Map{"stock_opnames": items})
 }
 
 func CreateStocktake(c *fiber.Ctx) error {

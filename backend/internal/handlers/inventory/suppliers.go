@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"pos-backend/internal/database"
+	inventoryrepo "pos-backend/internal/repositories/inventory"
 	inventoryservice "pos-backend/internal/services/inventory"
 )
 
@@ -69,26 +70,9 @@ type PurchaseOrderInput struct {
 
 func ListPurchaseOrders(c *fiber.Ctx) error {
 	bizID := c.Locals("business_id").(uuid.UUID)
-	rows, err := database.Pool.Query(c.Context(), `SELECT po.id,po.order_number,po.status,COALESCE(s.name,''),po.created_at,COUNT(pol.id),COALESCE(SUM(pol.quantity),0) FROM purchase_orders po LEFT JOIN suppliers s ON s.id=po.supplier_id LEFT JOIN purchase_order_lines pol ON pol.purchase_order_id=po.id WHERE po.business_id=$1 GROUP BY po.id,s.name ORDER BY po.created_at DESC LIMIT 100`, bizID)
+	items, err := inventoryrepo.New(database.Pool).ListPurchaseOrders(c.Context(), bizID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal mengambil purchase order: " + err.Error()})
-	}
-	defer rows.Close()
-	type item struct {
-		ID            uuid.UUID `json:"id"`
-		OrderNumber   string    `json:"order_number"`
-		Status        string    `json:"status"`
-		Supplier      string    `json:"supplier_name"`
-		CreatedAt     time.Time `json:"created_at"`
-		LineCount     int       `json:"line_count"`
-		TotalQuantity int       `json:"total_quantity"`
-	}
-	items := []item{}
-	for rows.Next() {
-		var x item
-		if err := rows.Scan(&x.ID, &x.OrderNumber, &x.Status, &x.Supplier, &x.CreatedAt, &x.LineCount, &x.TotalQuantity); err == nil {
-			items = append(items, x)
-		}
 	}
 	return c.JSON(fiber.Map{"purchase_orders": items})
 }
