@@ -23,12 +23,19 @@ type CheckoutPaymentInput struct {
 }
 
 type CheckoutRequest struct {
-	IdempotencyKey string               `json:"idempotency_key"`
-	Items          []CartItemInput      `json:"items"`
-	Payment        CheckoutPaymentInput `json:"payment"`
-	Notes          string               `json:"notes"`
-	CustomerID     *uuid.UUID           `json:"customer_id,omitempty"`
-	PromoCode      string               `json:"promo_code,omitempty"`
+	IdempotencyKey        string                          `json:"idempotency_key"`
+	Items                 []CartItemInput                 `json:"items"`
+	Payment               CheckoutPaymentInput            `json:"payment"`
+	AdditionalPayment     *CheckoutAdditionalPaymentInput `json:"additional_payment,omitempty"`
+	Notes                 string                          `json:"notes"`
+	CustomerID            *uuid.UUID                      `json:"customer_id,omitempty"`
+	PromoCode             string                          `json:"promo_code,omitempty"`
+	LoyaltyPointsToRedeem int                             `json:"loyalty_points_to_redeem,omitempty"`
+}
+
+type CheckoutAdditionalPaymentInput struct {
+	Method string `json:"method"`
+	Amount int64  `json:"amount"`
 }
 
 type CheckoutReceiptLine struct {
@@ -38,6 +45,7 @@ type CheckoutReceiptLine struct {
 	UnitPrice   int64     `json:"unit_price"`
 	Quantity    int       `json:"quantity"`
 	Subtotal    int64     `json:"subtotal"`
+	CostPrice   int64     `json:"-"`
 }
 
 type CheckoutResponse struct {
@@ -97,6 +105,9 @@ func ProcessCheckout(c *fiber.Ctx) error {
 			"error": "Cart cannot be empty",
 		})
 	}
+	if req.LoyaltyPointsToRedeem < 0 || (req.LoyaltyPointsToRedeem > 0 && req.CustomerID == nil) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Pilih pelanggan dan jumlah poin yang valid untuk penukaran"})
+	}
 
 	// Validate payment methods
 	switch req.Payment.Method {
@@ -105,6 +116,9 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error": "Unsupported payment method. Supported: cash, transfer, qris, debit",
 		})
+	}
+	if req.AdditionalPayment != nil && (req.Payment.Method != "cash" || (req.AdditionalPayment.Method != "transfer" && req.AdditionalPayment.Method != "debit") || req.AdditionalPayment.Amount <= 0) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Pembayaran campuran harus berupa tunai dan transfer atau debit dengan nominal valid"})
 	}
 
 	// Begin Atomic Transaction
@@ -119,8 +133,27 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		if err := tx.QueryRow(c.Context(), `SELECT EXISTS(SELECT 1 FROM customers WHERE id=$1 AND business_id=$2)`, *req.CustomerID, bizID).Scan(&exists); err != nil || !exists {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Pelanggan tidak ditemukan"})
 		}
+		if req.LoyaltyPointsToRedeem > 0 {
+			var pointsBalance int
+			if err := tx.QueryRow(c.Context(), `SELECT points_balance FROM customers WHERE id=$1 AND business_id=$2 FOR UPDATE`, *req.CustomerID, bizID).Scan(&pointsBalance); err != nil || pointsBalance < req.LoyaltyPointsToRedeem {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Saldo poin pelanggan tidak mencukupi"})
+			}
+		}
 	}
 	defer tx.Rollback(c.Context())
+
+	// Every sale must belong to an active cashier shift so it can be reconciled.
+	var shiftID uuid.UUID
+	if err := tx.QueryRow(c.Context(), `
+		SELECT id FROM cashier_shifts
+		WHERE business_id=$1 AND branch_id=$2 AND user_id=$3 AND status='open'
+		FOR UPDATE
+	`, bizID, branchID, userID).Scan(&shiftID); err != nil {
+		if err == pgx.ErrNoRows {
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "Buka shift kasir sebelum memproses transaksi"})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal memeriksa shift kasir"})
+	}
 
 	// Fetch branch details
 	var branchName string
@@ -146,13 +179,14 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		var prod struct {
 			Name         string
 			SellingPrice int64
+			CostPrice    int64
 			IsActive     bool
 		}
 		err := tx.QueryRow(c.Context(), `
-			SELECT name, selling_price, is_active 
+			SELECT name, selling_price, cost_price, is_active
 			FROM products 
 			WHERE id = $1 AND business_id = $2
-		`, item.ProductID, bizID).Scan(&prod.Name, &prod.SellingPrice, &prod.IsActive)
+		`, item.ProductID, bizID).Scan(&prod.Name, &prod.SellingPrice, &prod.CostPrice, &prod.IsActive)
 
 		if err != nil {
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
@@ -225,6 +259,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 			UnitPrice:   prod.SellingPrice,
 			Quantity:    item.Quantity,
 			Subtotal:    lineSubtotal,
+			CostPrice:   prod.CostPrice,
 		})
 	}
 
@@ -253,16 +288,32 @@ func ProcessCheckout(c *fiber.Ctx) error {
 			return c.Status(500).JSON(fiber.Map{"error": "Gagal memakai promo"})
 		}
 	}
+	loyaltyDiscount := int64(req.LoyaltyPointsToRedeem) * 100 // 1 poin = Rp100
+	if loyaltyDiscount > calculatedSubtotal-discountAmount {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Nilai penukaran poin melebihi sisa tagihan setelah promo"})
+	}
+	discountAmount += loyaltyDiscount
 	totalAmount := calculatedSubtotal - discountAmount
-	if req.Payment.AmountPaid < totalAmount {
+	cashDue := totalAmount
+	if req.AdditionalPayment != nil {
+		if req.AdditionalPayment.Amount >= totalAmount {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Nominal pembayaran kedua harus lebih kecil dari total tagihan"})
+		}
+		cashDue -= req.AdditionalPayment.Amount
+	}
+	amountPaid := req.Payment.AmountPaid
+	if req.Payment.Method != "cash" {
+		amountPaid = totalAmount
+	}
+	if amountPaid < cashDue {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error":       fmt.Sprintf("Payment amount (%d) is less than total required (%d)", req.Payment.AmountPaid, totalAmount),
-			"total":       totalAmount,
-			"amount_paid": req.Payment.AmountPaid,
+			"error":       fmt.Sprintf("Pembayaran tunai (%d) kurang dari sisa yang harus dibayar (%d)", amountPaid, cashDue),
+			"total":       cashDue,
+			"amount_paid": amountPaid,
 		})
 	}
 
-	changeDue := req.Payment.AmountPaid - totalAmount
+	changeDue := amountPaid - cashDue
 
 	// Generate safe sequential receipt number: e.g. RCP-YYYYMMDD-XXXX
 	datePrefix := time.Now().Format("20060102")
@@ -276,24 +327,21 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	}
 	receiptNumber := fmt.Sprintf("RCP-%s-%04d", datePrefix, seqCount+1)
 	loyaltyPoints := int(totalAmount / 10000)
-	var shiftID *uuid.UUID
-	_ = tx.QueryRow(c.Context(), `SELECT id FROM cashier_shifts WHERE business_id=$1 AND branch_id=$2 AND user_id=$3 AND status='open' LIMIT 1`, bizID, branchID, userID).Scan(&shiftID)
-
 	// Insert Sale Record
 	saleID := uuid.New()
 	_, err = tx.Exec(c.Context(), `
 		INSERT INTO sales (
 			id, business_id, branch_id, user_id, receipt_number,
-		subtotal, discount_amount, tax_amount, total_amount, status, notes, shift_id, customer_id, loyalty_points_earned
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'completed', $10, $11, $12, $13)
-	`, saleID, bizID, branchID, userID, receiptNumber, calculatedSubtotal, discountAmount, 0, totalAmount, req.Notes, shiftID, req.CustomerID, loyaltyPoints)
+		subtotal, discount_amount, tax_amount, total_amount, status, notes, shift_id, customer_id, loyalty_points_earned, loyalty_points_redeemed
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'completed', $10, $11, $12, $13, $14)
+	`, saleID, bizID, branchID, userID, receiptNumber, calculatedSubtotal, discountAmount, 0, totalAmount, req.Notes, shiftID, req.CustomerID, loyaltyPoints, req.LoyaltyPointsToRedeem)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to record sale: " + err.Error(),
 		})
 	}
-	if req.CustomerID != nil && loyaltyPoints > 0 {
-		_, err = tx.Exec(c.Context(), `UPDATE customers SET points_balance=points_balance+$1,updated_at=NOW() WHERE id=$2`, loyaltyPoints, *req.CustomerID)
+	if req.CustomerID != nil && (loyaltyPoints > 0 || req.LoyaltyPointsToRedeem > 0) {
+		_, err = tx.Exec(c.Context(), `UPDATE customers SET points_balance=points_balance+$1-$2,updated_at=NOW() WHERE id=$3`, loyaltyPoints, req.LoyaltyPointsToRedeem, *req.CustomerID)
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal memperbarui poin pelanggan"})
 		}
@@ -304,9 +352,9 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		lineID := uuid.New()
 		_, err = tx.Exec(c.Context(), `
 			INSERT INTO sale_lines (
-				id, sale_id, product_id, product_name, unit_price, quantity, subtotal
-			) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		`, lineID, saleID, line.ProductID, line.ProductName, line.UnitPrice, line.Quantity, line.Subtotal)
+				id, sale_id, product_id, product_name, unit_price, quantity, subtotal, cost_price
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`, lineID, saleID, line.ProductID, line.ProductName, line.UnitPrice, line.Quantity, line.Subtotal, line.CostPrice)
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"error": "Failed to record sale line: " + err.Error(),
@@ -335,11 +383,23 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		INSERT INTO payments (
 			id, sale_id, payment_method, amount_paid, change_due
 		) VALUES ($1, $2, $3, $4, $5)
-	`, paymentID, saleID, req.Payment.Method, req.Payment.AmountPaid, changeDue)
+	`, paymentID, saleID, req.Payment.Method, amountPaid, changeDue)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to record payment: " + err.Error(),
 		})
+	}
+	if req.AdditionalPayment != nil {
+		_, err = tx.Exec(c.Context(), `INSERT INTO payments(sale_id,payment_method,amount_paid,change_due) VALUES($1,$2,$3,0)`, saleID, req.AdditionalPayment.Method, req.AdditionalPayment.Amount)
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal mencatat pembayaran kedua"})
+		}
+	}
+	paymentMethod := req.Payment.Method
+	totalPaid := amountPaid
+	if req.AdditionalPayment != nil {
+		paymentMethod += " + " + req.AdditionalPayment.Method
+		totalPaid += req.AdditionalPayment.Amount
 	}
 
 	// Build response object
@@ -350,11 +410,11 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		CashierName:   cashierName,
 		CreatedAt:     time.Now(),
 		Subtotal:      calculatedSubtotal,
-		Discount:      0,
+		Discount:      discountAmount,
 		Tax:           0,
 		Total:         totalAmount,
-		PaymentMethod: req.Payment.Method,
-		AmountPaid:    req.Payment.AmountPaid,
+		PaymentMethod: paymentMethod,
+		AmountPaid:    totalPaid,
 		ChangeDue:     changeDue,
 		Lines:         receiptLines,
 	}
@@ -381,11 +441,13 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	}
 
 	database.LogAudit(c.Context(), bizID, &userID, "checkout.sale", "sale", saleID.String(), map[string]interface{}{
-		"receipt_number": receiptNumber,
-		"total_amount":   totalAmount,
-		"payment_method": req.Payment.Method,
-		"branch_name":    branchName,
-		"items_count":    len(receiptLines),
+		"receipt_number":          receiptNumber,
+		"total_amount":            totalAmount,
+		"discount_amount":         discountAmount,
+		"payment_method":          paymentMethod,
+		"loyalty_points_redeemed": req.LoyaltyPointsToRedeem,
+		"branch_name":             branchName,
+		"items_count":             len(receiptLines),
 	}, c.IP(), c.Get("User-Agent"))
 
 	return c.JSON(resp)

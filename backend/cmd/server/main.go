@@ -68,7 +68,7 @@ func main() {
 	fmt.Println("Database connection pool established.")
 
 	app := fiber.New(fiber.Config{
-		AppName:      "Sentosa Multi-Branch Web POS v1.0",
+		AppName: "Sentosa Multi-Branch Web POS v1.0",
 		ErrorHandler: func(c *fiber.Ctx, err error) error {
 			code := fiber.StatusInternalServerError
 			if e, ok := err.(*fiber.Error); ok {
@@ -195,6 +195,7 @@ func main() {
 	// Reports
 	branchScoped.Get("/reports/summary", middleware.RequireRoles("owner", "branch_manager"), reportsHandler.GetReportsSummary)
 	branchScoped.Get("/reports/profit-loss", middleware.RequireRoles("owner", "branch_manager"), reportsHandler.GetProfitLoss)
+	branchScoped.Get("/reports/business-summary", middleware.RequireRoles("owner"), reportsHandler.GetBusinessSummary)
 
 	// QRIS Simulation Session (protected)
 	protected.Post("/qris/session", posHandler.CreateQRISSession)

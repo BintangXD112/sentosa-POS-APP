@@ -31,6 +31,7 @@ export const PosPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -39,6 +40,9 @@ export const PosPage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<
     "cash" | "transfer" | "qris" | "debit"
   >("cash");
+  const [isSplitPayment, setIsSplitPayment] = useState(false);
+  const [splitPaymentMethod, setSplitPaymentMethod] = useState<"transfer" | "debit">("transfer");
+  const [splitPaymentAmount, setSplitPaymentAmount] = useState(0);
   const [cashTendered, setCashTendered] = useState<number>(0);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -46,15 +50,23 @@ export const PosPage: React.FC = () => {
     Array<{ id: string; name: string; phone: string; points_balance: number }>
   >([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const [loyaltyPointsToRedeem, setLoyaltyPointsToRedeem] = useState(0);
   const [promoCode, setPromoCode] = useState("");
-  const [offlineCount, setOfflineCount] = useState(0);
+  const [legacyOfflineCount, setLegacyOfflineCount] = useState(0);
   const offlineKey = "sentosa_offline_checkouts";
+  const checkoutKeyRef = useRef<{ fingerprint: string; key: string } | null>(
+    null,
+  );
 
   const [completedSale, setCompletedSale] = useState<SaleDetail | null>(null);
   const [shift, setShift] = useState<any>(null);
   const [shiftCash, setShiftCash] = useState("0");
   const [shiftBusy, setShiftBusy] = useState(false);
   const [shiftError, setShiftError] = useState<string | null>(null);
+  const [shiftSummary, setShiftSummary] = useState<{
+    expected: number;
+    difference: number;
+  } | null>(null);
 
   const [qrisStatus, setQrisStatus] = useState<"idle" | "pending" | "paid">(
     "idle",
@@ -100,7 +112,8 @@ export const PosPage: React.FC = () => {
     setLoadError(null);
     try {
       let url = `/products?limit=150`;
-      if (searchQuery) url += `&q=${encodeURIComponent(searchQuery)}`;
+      if (debouncedSearchQuery)
+        url += `&q=${encodeURIComponent(debouncedSearchQuery)}`;
       if (selectedCategory)
         url += `&category_id=${encodeURIComponent(selectedCategory)}`;
 
@@ -111,7 +124,15 @@ export const PosPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentBranch, selectedCategory, searchQuery]);
+  }, [currentBranch, selectedCategory, debouncedSearchQuery]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setDebouncedSearchQuery(searchQuery.trim()),
+      150,
+    );
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     loadCategories();
@@ -143,6 +164,7 @@ export const PosPage: React.FC = () => {
   const openShift = async () => {
     setShiftBusy(true);
     setShiftError(null);
+    setShiftSummary(null);
     try {
       await apiRequest("/shifts/open", {
         method: "POST",
@@ -160,9 +182,16 @@ export const PosPage: React.FC = () => {
     setShiftBusy(true);
     setShiftError(null);
     try {
-      await apiRequest("/shifts/close", {
+      const result = await apiRequest<{
+        expected_cash: number;
+        cash_difference: number;
+      }>("/shifts/close", {
         method: "POST",
         body: JSON.stringify({ closing_cash: Number(shiftCash) || 0 }),
+      });
+      setShiftSummary({
+        expected: result.expected_cash,
+        difference: result.cash_difference,
       });
       setShiftCash("0");
       await loadShift();
@@ -174,6 +203,15 @@ export const PosPage: React.FC = () => {
   };
 
   const subtotal = getSubtotal();
+  const selectedCustomer = customers.find(
+    (customer) => customer.id === selectedCustomerId,
+  );
+  const loyaltyDiscount = Math.min(loyaltyPointsToRedeem * 100, subtotal);
+  const estimatedTotal = subtotal - loyaltyDiscount;
+  const cashDue = Math.max(
+    0,
+    estimatedTotal - (isSplitPayment ? splitPaymentAmount : 0),
+  );
   const totalCartItems = items.reduce((acc, i) => acc + i.quantity, 0);
 
   const formatIDR = (val: number) =>
@@ -244,46 +282,23 @@ export const PosPage: React.FC = () => {
   useEffect(() => () => stopQrisPoll(), [stopQrisPoll]);
 
   useEffect(() => {
-    const refresh = () => {
-      try {
-        setOfflineCount(
-          JSON.parse(localStorage.getItem(offlineKey) || "[]").length,
-        );
-      } catch {
-        setOfflineCount(0);
-      }
-    };
-    const flush = async () => {
-      if (!navigator.onLine) return;
-      let queue: any[] = [];
-      try {
-        queue = JSON.parse(localStorage.getItem(offlineKey) || "[]");
-      } catch {
-        queue = [];
-      }
-      const remaining: any[] = [];
-      for (const payload of queue) {
-        try {
-          await apiRequest("/checkout", {
-            method: "POST",
-            body: JSON.stringify(payload),
-          });
-        } catch {
-          remaining.push(payload);
-        }
-      }
-      localStorage.setItem(offlineKey, JSON.stringify(remaining));
-      refresh();
-    };
-    refresh();
-    window.addEventListener("online", flush);
-    flush();
-    return () => window.removeEventListener("online", flush);
+    try {
+      const queue = JSON.parse(localStorage.getItem(offlineKey) || "[]");
+      setLegacyOfflineCount(Array.isArray(queue) ? queue.length : 0);
+    } catch {
+      setLegacyOfflineCount(0);
+    }
   }, []);
 
   const handleOpenCheckout = () => {
-    setCashTendered(subtotal);
+    if (!shift) {
+      setShiftError("Buka shift kasir sebelum memproses transaksi.");
+      return;
+    }
+    setCashTendered(estimatedTotal);
     setPaymentMethod("cash");
+    setIsSplitPayment(false);
+    setSplitPaymentAmount(0);
     setCheckoutError(null);
     setQrisStatus("idle");
     setIsMobileCartOpen(false);
@@ -295,7 +310,12 @@ export const PosPage: React.FC = () => {
   ) => {
     setPaymentMethod(method);
     setCheckoutError(null);
+    if (method !== "cash") {
+      setIsSplitPayment(false);
+      setSplitPaymentAmount(0);
+    }
     if (method === "qris" && qrisStatus === "idle") {
+      setLoyaltyPointsToRedeem(0);
       startQrisSession(subtotal);
     }
     if (method !== "qris") {
@@ -306,17 +326,15 @@ export const PosPage: React.FC = () => {
 
   const executeCheckout = async () => {
     if (!currentBranch) return;
-    if (paymentMethod === "cash" && cashTendered < subtotal) {
-      setCheckoutError("Jumlah uang tunai kurang dari total tagihan.");
+    if (paymentMethod === "cash" && cashTendered < cashDue) {
+      setCheckoutError("Jumlah uang tunai kurang dari sisa tagihan.");
       return;
     }
     setCheckoutLoading(true);
     setCheckoutError(null);
 
-    let checkoutPayload: any;
     try {
-      const payload = {
-        idempotency_key: crypto.randomUUID(),
+      const checkoutData = {
         items: items.map((i) => ({
           product_id: i.product.id,
           quantity: i.quantity,
@@ -328,38 +346,54 @@ export const PosPage: React.FC = () => {
         notes: `Transaksi Kasir - ${currentBranch.name}`,
         customer_id: selectedCustomerId || undefined,
         promo_code: promoCode.trim() || undefined,
+        loyalty_points_to_redeem:
+          paymentMethod === "qris" ? 0 : loyaltyPointsToRedeem,
+        additional_payment:
+          isSplitPayment && splitPaymentAmount > 0
+            ? { method: splitPaymentMethod, amount: splitPaymentAmount }
+            : undefined,
       };
-      checkoutPayload = payload;
-
+      const fingerprint = JSON.stringify(checkoutData);
+      const idempotencyKey =
+        checkoutKeyRef.current?.fingerprint === fingerprint
+          ? checkoutKeyRef.current.key
+          : crypto.randomUUID();
+      checkoutKeyRef.current = { fingerprint, key: idempotencyKey };
+      const payload = {
+        ...checkoutData,
+        idempotency_key: idempotencyKey,
+      };
       const res = await apiRequest<any>("/checkout", {
         method: "POST",
         body: JSON.stringify(payload),
       });
 
       clearCart();
+      checkoutKeyRef.current = null;
       setSelectedCustomerId("");
+      setLoyaltyPointsToRedeem(0);
       setPromoCode("");
       setIsCheckoutOpen(false);
       stopQrisPoll();
 
-      const detail = await apiRequest<SaleDetail>(`/sales/${res.sale_id}`);
-      setCompletedSale(detail);
+      try {
+        const detail = await apiRequest<SaleDetail>(`/sales/${res.sale_id}`);
+        setCompletedSale(detail);
+      } catch {
+        setCheckoutError(
+          "Transaksi berhasil dicatat, tetapi struk belum dapat dimuat. Cari transaksi ini di Riwayat Transaksi.",
+        );
+      }
       loadProducts();
+      loadShift();
+      apiRequest<{ customers: typeof customers }>("/customers")
+        .then((customerRes) => setCustomers(customerRes.customers || []))
+        .catch(() => undefined);
     } catch (err: any) {
       if (!navigator.onLine || err?.status === 0 || err?.name === "TypeError") {
-        try {
-          const queue = JSON.parse(localStorage.getItem(offlineKey) || "[]");
-          queue.push(checkoutPayload);
-          localStorage.setItem(offlineKey, JSON.stringify(queue));
-          setOfflineCount(queue.length);
-          clearCart();
-          setIsCheckoutOpen(false);
-          setCheckoutError(
-            "Koneksi terputus. Transaksi disimpan dan akan disinkronkan saat online.",
-          );
-        } catch {
-          setCheckoutError("Koneksi terputus dan transaksi gagal disimpan.");
-        }
+        setCheckoutError(
+          "Koneksi terputus. Transaksi belum dapat dikonfirmasi. Keranjang tetap tersimpan; coba lagi saat koneksi pulih.",
+        );
       } else setCheckoutError(err?.message || "Checkout gagal diproses.");
     } finally {
       setCheckoutLoading(false);
@@ -368,7 +402,9 @@ export const PosPage: React.FC = () => {
 
   const quickCashOptions = Array.from(
     new Set(
-      [subtotal, 20000, 50000, 100000, 200000].filter((v) => v >= subtotal),
+      [cashDue, 20000, 50000, 100000, 200000].filter(
+        (v) => v >= cashDue,
+      ),
     ),
   ).slice(0, 4);
 
@@ -482,7 +518,7 @@ export const PosPage: React.FC = () => {
 
         <button
           type="button"
-          disabled={items.length === 0}
+          disabled={items.length === 0 || !shift}
           onClick={handleOpenCheckout}
           className="btn-primary w-full text-sm flex items-center justify-center gap-2"
         >
@@ -533,7 +569,7 @@ export const PosPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <label htmlFor="shift-cash" className="sr-only">
-            Nominal kas
+            {shift ? "Kas tunai hasil hitung" : "Kas awal shift"}
           </label>
           <input
             id="shift-cash"
@@ -542,7 +578,7 @@ export const PosPage: React.FC = () => {
             value={shiftCash}
             onChange={(e) => setShiftCash(e.target.value)}
             className="input-field w-36 text-sm"
-            placeholder="Nominal kas"
+            placeholder={shift ? "Kas hasil hitung" : "Kas awal"}
           />
           {shift ? (
             <button
@@ -564,14 +600,48 @@ export const PosPage: React.FC = () => {
             </button>
           )}
         </div>
+        {shift && (
+          <div className="w-full sm:w-auto sm:min-w-64 rounded-lg bg-[var(--surface-2)] px-3 py-2 text-xs">
+            <div className="flex justify-between gap-4">
+              <span className="text-[var(--text-secondary)]">
+                Kas diharapkan
+              </span>
+              <strong className="font-mono text-[var(--text-primary)]">
+                {formatIDR(shift.expected_cash || 0)}
+              </strong>
+            </div>
+            <div className="flex justify-between gap-4 mt-1">
+              <span className="text-[var(--text-secondary)]">
+                Selisih sementara
+              </span>
+              <strong
+                className={`font-mono ${Number(shiftCash || 0) - Number(shift.expected_cash || 0) === 0 ? "text-[var(--accent-text)]" : "text-[var(--warning-text)]"}`}
+              >
+                {formatIDR(
+                  Number(shiftCash || 0) - Number(shift.expected_cash || 0),
+                )}
+              </strong>
+            </div>
+          </div>
+        )}
         {shiftError && (
           <p className="text-xs text-[var(--danger-text)]" role="alert">
             {shiftError}
           </p>
         )}
-        {offlineCount > 0 && (
+        {shiftSummary && (
+          <p
+            className="w-full text-xs text-[var(--text-secondary)]"
+            role="status"
+          >
+            Shift ditutup. Kas diharapkan {formatIDR(shiftSummary.expected)};{" "}
+            selisih {formatIDR(shiftSummary.difference)}.
+          </p>
+        )}
+        {legacyOfflineCount > 0 && (
           <p className="text-xs text-[var(--warning-text)]" role="status">
-            {offlineCount} transaksi menunggu sinkronisasi
+            Ada {legacyOfflineCount} transaksi offline lama yang belum
+            dikonfirmasi. Periksa Riwayat Transaksi sebelum mengulangnya.
           </p>
         )}
       </section>
@@ -595,15 +665,41 @@ export const PosPage: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    products.length === 1 &&
-                    products[0].barcode === searchQuery.trim()
-                  ) {
-                    e.preventDefault();
-                    if (products[0].stock > 0) addItem(products[0]);
+                  if (e.key !== "Enter" || !searchQuery.trim()) return;
+                  e.preventDefault();
+                  const scannedCode = searchQuery.trim().toLocaleLowerCase();
+                  const addScannedProduct = (product?: Product) => {
+                    if (!product) return false;
+                    if (product.stock <= 0) {
+                      setLoadError(`${product.name} sedang kehabisan stok.`);
+                      return true;
+                    }
+                    addItem(product);
                     setSearchQuery("");
-                  }
+                    return true;
+                  };
+                  const exactProduct = products.find(
+                    (product) =>
+                      product.barcode?.toLocaleLowerCase() === scannedCode ||
+                      product.sku.toLocaleLowerCase() === scannedCode,
+                  );
+                  if (addScannedProduct(exactProduct)) return;
+                  apiRequest<{ products: Product[] }>(
+                    `/products?limit=150&q=${encodeURIComponent(searchQuery.trim())}`,
+                  )
+                    .then((res) => {
+                      const match = res.products?.find(
+                        (product) =>
+                          product.barcode?.toLocaleLowerCase() === scannedCode ||
+                          product.sku.toLocaleLowerCase() === scannedCode,
+                      );
+                      if (!addScannedProduct(match)) {
+                        setLoadError("Barcode atau SKU tidak ditemukan.");
+                      }
+                    })
+                    .catch((err: any) =>
+                      setLoadError(err?.message || "Gagal mencari produk."),
+                    );
                 }}
                 placeholder="Cari nama produk, SKU, atau barcode..."
                 className="input-field w-full pl-10 pr-12 text-sm"
@@ -825,7 +921,7 @@ export const PosPage: React.FC = () => {
           </button>
           <button
             type="button"
-            disabled={items.length === 0}
+            disabled={items.length === 0 || !shift}
             onClick={handleOpenCheckout}
             className="btn-primary px-4 text-xs"
           >
@@ -895,10 +991,10 @@ export const PosPage: React.FC = () => {
             <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
               <div className="p-4 surface-inset rounded-lg flex items-center justify-between">
                 <span className="text-sm font-medium text-[var(--text-secondary)]">
-                  Total Tagihan
+                  Perkiraan Tagihan
                 </span>
                 <span className="text-2xl font-bold font-mono text-[var(--accent-text)]">
-                  {formatIDR(subtotal)}
+                  {formatIDR(estimatedTotal)}
                 </span>
               </div>
 
@@ -912,7 +1008,10 @@ export const PosPage: React.FC = () => {
                 <select
                   id="checkout-customer"
                   value={selectedCustomerId}
-                  onChange={(e) => setSelectedCustomerId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedCustomerId(e.target.value);
+                    setLoyaltyPointsToRedeem(0);
+                  }}
                   className="input-field w-full text-sm"
                 >
                   <option value="">Transaksi umum</option>
@@ -924,6 +1023,60 @@ export const PosPage: React.FC = () => {
                   ))}
                 </select>
               </div>
+              {selectedCustomer && (
+                <div className="rounded-lg surface-inset p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        Poin tersedia: {selectedCustomer.points_balance}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        100 poin = Rp10.000 potongan
+                      </p>
+                    </div>
+                    <label htmlFor="loyalty-points" className="sr-only">
+                      Poin yang digunakan
+                    </label>
+                    <input
+                      id="loyalty-points"
+                      type="number"
+                      min={0}
+                      max={Math.min(
+                        selectedCustomer.points_balance,
+                        Math.floor(subtotal / 100),
+                      )}
+                      step={1}
+                      disabled={paymentMethod === "qris"}
+                      value={loyaltyPointsToRedeem || ""}
+                      onChange={(e) =>
+                        setLoyaltyPointsToRedeem(
+                          Math.max(
+                            0,
+                            Math.min(
+                              Number(e.target.value) || 0,
+                              selectedCustomer.points_balance,
+                              Math.floor(subtotal / 100),
+                            ),
+                          ),
+                        )
+                      }
+                      className="input-field w-28 text-right font-mono text-sm"
+                      placeholder="0 poin"
+                    />
+                  </div>
+                  {loyaltyPointsToRedeem > 0 && (
+                    <p className="text-xs text-[var(--accent-text)]">
+                      Potongan poin {formatIDR(loyaltyDiscount)} · perkiraan
+                      tagihan {formatIDR(estimatedTotal)} sebelum promo
+                    </p>
+                  )}
+                  {paymentMethod === "qris" && (
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Penukaran poin tunai/kartu/transfer saja.
+                    </p>
+                  )}
+                </div>
+              )}
               <div>
                 <label
                   htmlFor="checkout-promo"
@@ -935,9 +1088,20 @@ export const PosPage: React.FC = () => {
                   id="checkout-promo"
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                  disabled={paymentMethod === "qris" || isSplitPayment}
                   className="input-field w-full text-sm"
                   placeholder="Contoh: HEMAT10"
                 />
+                {paymentMethod === "qris" && (
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    Ganti metode pembayaran untuk memakai kode promo.
+                  </p>
+                )}
+                {isSplitPayment && (
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    Matikan pembayaran campuran untuk memakai kode promo.
+                  </p>
+                )}
               </div>
 
               {checkoutError && (
@@ -954,6 +1118,71 @@ export const PosPage: React.FC = () => {
               )}
 
               <div>
+                {paymentMethod === "cash" && (
+                  <label className="mb-3 flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={isSplitPayment}
+                      disabled={Boolean(promoCode.trim())}
+                      onChange={(e) => {
+                        setIsSplitPayment(e.target.checked);
+                        if (!e.target.checked) {
+                          setSplitPaymentAmount(0);
+                          setCashTendered(estimatedTotal);
+                        }
+                      }}
+                    />
+                    <span>Bagi pembayaran (tunai + transfer/debit)</span>
+                  </label>
+                )}
+                {isSplitPayment && paymentMethod === "cash" && (
+                  <div className="mb-4 grid grid-cols-2 gap-2">
+                    <div>
+                      <label
+                        htmlFor="split-payment-method"
+                        className="mb-1 block text-xs font-semibold text-[var(--text-primary)]"
+                      >
+                        Metode kedua
+                      </label>
+                      <select
+                        id="split-payment-method"
+                        value={splitPaymentMethod}
+                        onChange={(e) =>
+                          setSplitPaymentMethod(e.target.value as "transfer" | "debit")
+                        }
+                        className="input-field w-full text-sm"
+                      >
+                        <option value="transfer">Transfer</option>
+                        <option value="debit">Kartu debit</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="split-payment-amount"
+                        className="mb-1 block text-xs font-semibold text-[var(--text-primary)]"
+                      >
+                        Nominal kedua
+                      </label>
+                      <input
+                        id="split-payment-amount"
+                        type="number"
+                        min={0}
+                        max={Math.max(0, estimatedTotal - 1)}
+                        value={splitPaymentAmount || ""}
+                        onChange={(e) => {
+                          const amount = Math.max(
+                            0,
+                            Math.min(Number(e.target.value) || 0, Math.max(0, estimatedTotal - 1)),
+                          );
+                          setSplitPaymentAmount(amount);
+                          setCashTendered(Math.max(0, estimatedTotal - amount));
+                        }}
+                        className="input-field w-full text-sm font-mono"
+                        placeholder="Rp"
+                      />
+                    </div>
+                  </div>
+                )}
                 <p className="text-xs font-semibold text-[var(--text-primary)] mb-2">
                   Metode Pembayaran
                 </p>
@@ -970,9 +1199,10 @@ export const PosPage: React.FC = () => {
                       <button
                         key={m.id}
                         type="button"
+                        disabled={m.id === "qris" && Boolean(promoCode.trim())}
                         aria-pressed={active}
                         onClick={() => handleSelectPaymentMethod(m.id as any)}
-                        className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-colors ${
+                        className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                           active
                             ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-text)]"
                             : "bg-[var(--surface-1)] border-[var(--line)] text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
@@ -1013,7 +1243,7 @@ export const PosPage: React.FC = () => {
                         onClick={() => setCashTendered(amt)}
                         className="min-h-[38px] px-3 rounded-md border border-[var(--line)] bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-xs font-mono font-semibold text-[var(--text-primary)]"
                       >
-                        {amt === subtotal ? "Uang Pas" : formatIDR(amt)}
+                      {amt === cashDue ? "Uang Pas" : formatIDR(amt)}
                       </button>
                     ))}
                   </div>
@@ -1023,7 +1253,7 @@ export const PosPage: React.FC = () => {
                       Kembalian
                     </span>
                     <span className="font-mono font-bold text-[var(--text-primary)]">
-                      {formatIDR(Math.max(0, cashTendered - subtotal))}
+                      {formatIDR(Math.max(0, cashTendered - cashDue))}
                     </span>
                   </div>
                 </div>
@@ -1068,7 +1298,8 @@ export const PosPage: React.FC = () => {
                 type="button"
                 disabled={
                   checkoutLoading ||
-                  (paymentMethod === "cash" && cashTendered < subtotal)
+                  (paymentMethod === "cash" && cashTendered < cashDue) ||
+                  (paymentMethod === "qris" && qrisStatus !== "paid")
                 }
                 onClick={executeCheckout}
                 className="btn-primary w-full text-sm"

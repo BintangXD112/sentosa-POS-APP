@@ -407,6 +407,13 @@ function triggerPrintWindow(title: string, bodyContent: string) {
  */
 export function exportSalesReportPdf(params: {
   data: ReportData;
+  profitLoss?: {
+    revenue: number;
+    discount: number;
+    cogs: number;
+    gross_profit: number;
+    gross_margin_percent: number;
+  } | null;
   branchName?: string;
   businessName?: string;
   dateRange: "today" | "7days" | "30days";
@@ -414,6 +421,7 @@ export function exportSalesReportPdf(params: {
 }) {
   const {
     data,
+    profitLoss,
     branchName = "Cabang Sentosa",
     businessName = "Sentosa Retail Group",
     dateRange,
@@ -513,6 +521,26 @@ export function exportSalesReportPdf(params: {
         <div class="kpi-label">Rata-Rata Nilai Struk (AOV)</div>
         <div class="kpi-value">${formatIDR(summary.average_order_value)}</div>
         <div class="kpi-sub">Nilai rata-rata per transaksi</div>
+      </div>
+    </div>
+
+    <div class="section-title">Laba Kotor & Margin</div>
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">HPP</div>
+        <div class="kpi-value">${formatIDR(profitLoss?.cogs || 0)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Diskon</div>
+        <div class="kpi-value">${formatIDR(profitLoss?.discount || 0)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Laba Kotor</div>
+        <div class="kpi-value" style="color: #059669;">${formatIDR(profitLoss?.gross_profit || 0)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Margin Kotor</div>
+        <div class="kpi-value">${(profitLoss?.gross_margin_percent || 0).toFixed(1)}%</div>
       </div>
     </div>
 

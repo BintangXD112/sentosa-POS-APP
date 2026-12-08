@@ -8,7 +8,7 @@ const roleContent = {
   owner: {
     title: "Ringkasan Bisnis",
     subtitle:
-      "Pantau omset penjualan, produk terlaris, dan kinerja kasir di cabang aktif.",
+      "Pantau ringkasan seluruh cabang dan detail penjualan cabang terpilih.",
   },
   branch_manager: {
     title: "Ringkasan Operasional Cabang",
@@ -43,6 +43,18 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
     roleContent[user?.role as keyof typeof roleContent] ?? roleContent.cashier;
   const [selectedRange, setSelectedRange] = useState("7 hari");
   const [report, setReport] = useState<ReportData | null>(null);
+  const [businessSummary, setBusinessSummary] = useState<{
+    total_sales: number;
+    total_orders: number;
+    active_branches: number;
+    low_stock_products: number;
+    branches: Array<{
+      branch_id: string;
+      branch_name: string;
+      total_sales: number;
+      total_orders: number;
+    }>;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<{
@@ -85,12 +97,25 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
         return `${year}-${month}-${day}`;
       };
 
-      if (canViewReports) {
+      if (user.role === "owner") {
+        const [data, business] = await Promise.all([
+          apiRequest<ReportData>(
+            `/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`,
+          ),
+          apiRequest<NonNullable<typeof businessSummary>>(
+            `/reports/business-summary?start_date=${toDate(start)}&end_date=${toDate(end)}`,
+          ),
+        ]);
+        setReport(data);
+        setBusinessSummary(business);
+      } else if (canViewReports) {
+        setBusinessSummary(null);
         const data = await apiRequest<ReportData>(
           `/reports/summary?start_date=${toDate(start)}&end_date=${toDate(end)}`,
         );
         setReport(data);
       } else if (user.role === "cashier") {
+        setBusinessSummary(null);
         const res = await apiRequest<{ sales: SaleSummary[] }>(
           "/sales?limit=100",
         );
@@ -126,6 +151,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
           cashier_performance: [],
         });
       } else {
+        setBusinessSummary(null);
         // inventory_staff does not have access to /reports/summary; keep empty summary without 403
         setReport({
           start_date: toDate(start),
@@ -145,6 +171,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
     } catch (err: any) {
       setError(err?.message || "Gagal memuat ringkasan data dari server.");
       setReport(null);
+      setBusinessSummary(null);
     } finally {
       setLoading(false);
     }
@@ -253,7 +280,7 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
       <header className="flex flex-col gap-4 border-b border-[var(--line)] pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-mono text-[var(--accent-text)] font-semibold mb-1">
-            {currentBranch ? currentBranch.name : "Cabang Aktif"}
+            {currentBranch?.name || "Cabang Aktif"}
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             {content.title}
@@ -289,6 +316,79 @@ export const DashboardPage: React.FC<{ onNavigate: (tab: string) => void }> = ({
           })}
         </div>
       </header>
+
+      {user?.role === "owner" && (
+        <section className="surface-card rounded-xl p-5 space-y-4">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text-primary)]">
+              Kinerja Lintas Cabang
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              Rekap bisnis untuk periode {selectedRange}.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <p className="text-xs text-[var(--text-muted)]">
+                Omset seluruh cabang
+              </p>
+              <p className="mt-1 font-mono text-lg font-bold text-[var(--text-primary)]">
+                {loading ? "..." : formatIDR(businessSummary?.total_sales ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <p className="text-xs text-[var(--text-muted)]">Cabang aktif</p>
+              <p className="mt-1 font-mono text-lg font-bold text-[var(--text-primary)]">
+                {loading ? "..." : businessSummary?.active_branches ?? 0}
+              </p>
+            </div>
+            <div className="rounded-lg bg-[var(--surface-2)] p-3">
+              <p className="text-xs text-[var(--text-muted)]">
+                Produk stok rendah
+              </p>
+              <p className="mt-1 font-mono text-lg font-bold text-[var(--warning-text)]">
+                {loading ? "..." : businessSummary?.low_stock_products ?? 0}
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--line)] text-xs uppercase text-[var(--text-muted)]">
+                  <th className="py-2 pr-4">Cabang</th>
+                  <th className="py-2 px-4 text-right">Transaksi</th>
+                  <th className="py-2 pl-4 text-right">Omset</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line-subtle)]">
+                {(businessSummary?.branches || []).map((branch) => (
+                  <tr key={branch.branch_id}>
+                    <td className="py-2 pr-4 font-medium text-[var(--text-primary)]">
+                      {branch.branch_name}
+                    </td>
+                    <td className="py-2 px-4 text-right font-mono text-[var(--text-secondary)]">
+                      {branch.total_orders}
+                    </td>
+                    <td className="py-2 pl-4 text-right font-mono font-semibold text-[var(--text-primary)]">
+                      {formatIDR(branch.total_sales)}
+                    </td>
+                  </tr>
+                ))}
+                {!loading && businessSummary?.branches.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={3}
+                      className="py-5 text-center text-xs text-[var(--text-muted)]"
+                    >
+                      Belum ada cabang aktif.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {notifications &&
         (notifications.low_stock.length > 0 ||

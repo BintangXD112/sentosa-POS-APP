@@ -28,19 +28,23 @@ export const ReportsPage: React.FC = () => {
     try {
       const now = new Date();
       const start = new Date();
-      if (dateRange === "7days") start.setDate(now.getDate() - 7);
-      else if (dateRange === "30days") start.setDate(now.getDate() - 30);
+      if (dateRange === "7days") start.setDate(now.getDate() - 6);
+      else if (dateRange === "30days") start.setDate(now.getDate() - 29);
 
-      const startStr = start.toISOString().split("T")[0];
-      const endStr = now.toISOString().split("T")[0];
+      const formatDateParam = (date: Date) =>
+        `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const startStr = formatDateParam(start);
+      const endStr = formatDateParam(now);
 
-      const res = await apiRequest<ReportData>(
-        `/reports/summary?start_date=${startStr}&end_date=${endStr}`,
-      );
+      const [res, pl] = await Promise.all([
+        apiRequest<ReportData>(
+          `/reports/summary?start_date=${startStr}&end_date=${endStr}`,
+        ),
+        apiRequest<typeof profitLoss>(
+          `/reports/profit-loss?start_date=${startStr}&end_date=${endStr}`,
+        ),
+      ]);
       setData(res);
-      const pl = await apiRequest<typeof profitLoss>(
-        `/reports/profit-loss?start_date=${startStr}&end_date=${endStr}`,
-      );
       setProfitLoss(pl);
     } catch (e: any) {
       setError(e?.message || "Gagal memuat laporan penjualan.");
@@ -73,6 +77,7 @@ export const ReportsPage: React.FC = () => {
     if (!data) return;
     exportSalesReportPdf({
       data,
+      profitLoss,
       branchName: currentBranch?.name,
       businessName: user?.business_name || "Sentosa Retail Group",
       dateRange,
@@ -193,38 +198,44 @@ export const ReportsPage: React.FC = () => {
         </div>
       </section>
 
-      <section className="surface-card rounded-xl p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            HPP
-          </p>
-          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
-            {formatIDR(profitLoss?.cogs || 0)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Diskon
-          </p>
-          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
-            {formatIDR(profitLoss?.discount || 0)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Laba Kotor
-          </p>
-          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--accent-text)]">
-            {formatIDR(profitLoss?.gross_profit || 0)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Margin Kotor
-          </p>
-          <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
-            {(profitLoss?.gross_margin_percent || 0).toFixed(1)}%
-          </p>
+      <section className="surface-card rounded-xl p-5">
+        <p className="text-[11px] text-[var(--text-muted)] mb-3">
+          HPP transaksi baru memakai harga modal yang disimpan saat checkout.
+          Transaksi lama memakai harga modal produk saat migrasi.
+        </p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              HPP
+            </p>
+            <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
+              {formatIDR(profitLoss?.cogs || 0)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Diskon
+            </p>
+            <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
+              {formatIDR(profitLoss?.discount || 0)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Laba Kotor
+            </p>
+            <p className="mt-1.5 text-xl font-bold font-mono text-[var(--accent-text)]">
+              {formatIDR(profitLoss?.gross_profit || 0)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Margin Kotor
+            </p>
+            <p className="mt-1.5 text-xl font-bold font-mono text-[var(--text-primary)]">
+              {(profitLoss?.gross_margin_percent || 0).toFixed(1)}%
+            </p>
+          </div>
         </div>
       </section>
 
