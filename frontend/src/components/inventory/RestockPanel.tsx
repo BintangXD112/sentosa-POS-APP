@@ -209,9 +209,10 @@ export function RestockPanel({ branchId }: RestockPanelProps) {
             </table>
           </div>
           <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 text-sm">
-              Supplier
+            <div className="flex flex-col gap-1 text-sm">
+              <label htmlFor="restock-supplier">Supplier</label>
               <select
+                id="restock-supplier"
                 required
                 className="input-field px-3"
                 value={supplierId}
@@ -226,7 +227,7 @@ export function RestockPanel({ branchId }: RestockPanelProps) {
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <button
               type="submit"
               className="btn-primary"
