@@ -34,3 +34,12 @@ export interface StocktakeLineDraft {
   productId: string;
   counted: number;
 }
+
+export interface RestockCandidate {
+  product_id: string;
+  product_name: string;
+  sku: string;
+  stock_quantity: number;
+  min_stock_alert: number;
+  open_po_quantity: number;
+}

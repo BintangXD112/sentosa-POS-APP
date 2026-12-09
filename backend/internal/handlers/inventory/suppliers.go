@@ -85,6 +85,14 @@ func CreatePurchaseOrder(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil || req.BranchID == uuid.Nil || len(req.Items) == 0 {
 		return c.Status(400).JSON(fiber.Map{"error": "Cabang dan minimal satu barang wajib diisi"})
 	}
+	if branchID, scoped := c.Locals("branch_id").(uuid.UUID); scoped {
+		if req.BranchID != branchID {
+			return c.Status(400).JSON(fiber.Map{"error": "Cabang purchase order harus sama dengan cabang aktif"})
+		}
+		if req.SupplierID == nil || *req.SupplierID == uuid.Nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Supplier wajib dipilih"})
+		}
+	}
 	lines := make([]inventoryservice.PurchaseOrderLine, len(req.Items))
 	for i, line := range req.Items {
 		lines[i] = inventoryservice.PurchaseOrderLine{ProductID: line.ProductID, Quantity: line.Quantity}
@@ -93,13 +101,9 @@ func CreatePurchaseOrder(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 	if strings.TrimSpace(req.OrderNumber) == "" {
-		req.OrderNumber = fmt.Sprintf("PO-%d", time.Now().Unix())
+		req.OrderNumber = fmt.Sprintf("PO-%d-%s", time.Now().Unix(), uuid.NewString()[:8])
 	}
-	items := make([]inventoryservice.PurchaseOrderLine, len(req.Items))
-	for i, line := range req.Items {
-		items[i] = inventoryservice.PurchaseOrderLine{ProductID: line.ProductID, Quantity: line.Quantity}
-	}
-	id, err := inventoryrepo.New(database.Pool).CreatePurchaseOrder(c.Context(), inventoryrepo.PurchaseOrderCreate{BusinessID: bizID, UserID: userID, BranchID: req.BranchID, SupplierID: req.SupplierID, OrderNumber: req.OrderNumber, Notes: strings.TrimSpace(req.Notes), Items: items})
+	id, err := inventoryrepo.New(database.Pool).CreatePurchaseOrder(c.Context(), inventoryrepo.PurchaseOrderCreate{BusinessID: bizID, UserID: userID, BranchID: req.BranchID, SupplierID: req.SupplierID, OrderNumber: req.OrderNumber, Notes: strings.TrimSpace(req.Notes), Items: lines})
 	if err != nil {
 		if errors.Is(err, inventoryrepo.ErrPurchaseOrderConflict) {
 			return c.Status(409).JSON(fiber.Map{"error": "Nomor purchase order sudah digunakan atau data supplier tidak valid"})

@@ -17,6 +17,7 @@ import {
 import { apiRequest } from "../../api/client";
 import { inventoryApi } from "../../api/inventory";
 import { PageTabs } from "../../components/ui/PageTabs";
+import { RestockPanel } from "../../components/inventory/RestockPanel";
 import { useInventoryFlows } from "../../hooks/useInventoryFlows";
 import {
   StocktakePanel,
@@ -74,7 +75,7 @@ const emptyForm = (): ProductFormState => ({
 export const InventoryPage: React.FC = () => {
   const { currentBranch, user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<
-    "stocks" | "movements" | "transfers" | "stocktakes"
+    "stocks" | "movements" | "transfers" | "stocktakes" | "restock"
   >("stocks");
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
@@ -88,6 +89,10 @@ export const InventoryPage: React.FC = () => {
     null,
   );
   const [stockToAdd, setStockToAdd] = useState<number>(0);
+  const [adjustment, setAdjustment] = useState<{
+    branchId: string;
+    requestId: string;
+  } | null>(null);
   const [adjustNotes, setAdjustNotes] = useState<string>("");
   const [adjustLoading, setAdjustLoading] = useState(false);
   const [adjustError, setAdjustError] = useState<string | null>(null);
@@ -198,7 +203,7 @@ export const InventoryPage: React.FC = () => {
     if (activeTab === "stocks") loadStock();
     else if (activeTab === "movements") loadMovements();
     else if (activeTab === "transfers") loadTransfers();
-    else loadStocktakes();
+    else if (activeTab === "stocktakes") loadStocktakes();
   }, [activeTab, loadStock, loadMovements, loadTransfers, loadStocktakes]);
 
   const openTransfer = () => {
@@ -440,9 +445,27 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
+  const openAddStock = (item: InventoryItem) => {
+    if (!currentBranch || adjustLoading) return;
+    setAdjustingItem(item);
+    setAdjustment({
+      branchId: currentBranch.id,
+      requestId: crypto.randomUUID(),
+    });
+    setStockToAdd(0);
+    setAdjustNotes("");
+    setAdjustError(null);
+  };
+
   const executeAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adjustingItem) return;
+    if (
+      !adjustingItem ||
+      !adjustment ||
+      adjustLoading ||
+      adjustment.branchId !== useAuthStore.getState().currentBranch?.id
+    )
+      return;
     if (!Number.isInteger(stockToAdd) || stockToAdd <= 0) {
       setAdjustError("Masukkan jumlah stok yang ingin ditambahkan.");
       return;
@@ -455,7 +478,8 @@ export const InventoryPage: React.FC = () => {
         method: "POST",
         body: JSON.stringify({
           product_id: adjustingItem.product_id,
-          new_stock: adjustingItem.stock_quantity + stockToAdd,
+          add_quantity: stockToAdd,
+          request_id: adjustment.requestId,
           notes: adjustNotes || "Penambahan stok manual",
         }),
       });
@@ -550,6 +574,11 @@ export const InventoryPage: React.FC = () => {
             ...(canManageInventoryFlows
               ? [
                   {
+                    id: "restock" as const,
+                    label: "Restock",
+                    icon: <Plus className="w-4 h-4" aria-hidden="true" />,
+                  },
+                  {
                     id: "transfers" as const,
                     label: "Transfer Stok",
                     icon: <Send className="w-4 h-4" aria-hidden="true" />,
@@ -598,7 +627,7 @@ export const InventoryPage: React.FC = () => {
         )}
       </div>
 
-      {loadError && (
+      {activeTab !== "restock" && loadError && (
         <div
           role="alert"
           className="p-4 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger-border)] text-[var(--danger-text)] flex items-center justify-between gap-3"
@@ -626,8 +655,13 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === "stocktakes" &&
-      !canManageInventoryFlows ? null : activeTab === "stocktakes" ? (
+      {activeTab === "restock" ? (
+        currentBranch &&
+        canManageInventoryFlows && (
+          <RestockPanel key={currentBranch.id} branchId={currentBranch.id} />
+        )
+      ) : activeTab === "stocktakes" &&
+        !canManageInventoryFlows ? null : activeTab === "stocktakes" ? (
         <StocktakePanel
           items={stocktakes}
           canApprove={user?.role === "owner" || user?.role === "branch_manager"}
@@ -711,15 +745,10 @@ export const InventoryPage: React.FC = () => {
                           {canAdjustStock && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setAdjustingItem(item);
-                                setStockToAdd(0);
-                                setAdjustNotes("");
-                                setAdjustError(null);
-                              }}
+                              onClick={() => openAddStock(item)}
                               className="btn-secondary flex-1 text-xs"
                             >
-                              Sesuaikan Stok
+                              Tambah Stok
                             </button>
                           )}
                           {canManageProducts && (
@@ -877,15 +906,10 @@ export const InventoryPage: React.FC = () => {
                                 {canAdjustStock && (
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setAdjustingItem(item);
-                                      setStockToAdd(0);
-                                      setAdjustNotes("");
-                                      setAdjustError(null);
-                                    }}
+                                    onClick={() => openAddStock(item)}
                                     className="min-h-[38px] px-2.5 rounded-lg text-xs font-semibold border border-[var(--line)] bg-[var(--surface-1)] hover:bg-[var(--surface-3)] text-[var(--text-primary)]"
                                   >
-                                    Sesuaikan
+                                    Tambah Stok
                                   </button>
                                 )}
                                 {canManageProducts && (
@@ -1026,7 +1050,7 @@ export const InventoryPage: React.FC = () => {
           </div>
 
           {/* Adjust Stock Modal */}
-          {adjustingItem && (
+          {adjustingItem && adjustment?.branchId === currentBranch?.id && (
             <div
               className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
               role="dialog"
@@ -1113,7 +1137,7 @@ export const InventoryPage: React.FC = () => {
                       ))}
                     </div>
                     <p className="mt-2 text-xs text-[var(--text-muted)]">
-                      Stok setelah disimpan:{" "}
+                      Perkiraan stok setelah disimpan:{" "}
                       <strong>
                         {adjustingItem.stock_quantity + (stockToAdd || 0)}{" "}
                         {adjustingItem.unit_symbol || "pcs"}

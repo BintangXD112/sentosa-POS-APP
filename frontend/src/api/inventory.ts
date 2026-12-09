@@ -2,11 +2,30 @@ import { apiRequest } from "./client";
 import type { InventoryMovement } from "../types";
 import type {
   InventoryItem,
+  RestockCandidate,
   Stocktake,
   StockTransfer,
 } from "../types/inventory";
 
 export const inventoryApi = {
+  restockCandidates: () =>
+    apiRequest<{ items: RestockCandidate[] }>("/inventory/restock"),
+  createRestockDraft: (
+    branchId: string,
+    supplierId: string,
+    items: Array<{ product_id: string; quantity: number }>,
+  ) =>
+    apiRequest<{ id: string; order_number: string; status: "draft" }>(
+      "/inventory/restock/purchase-orders",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          branch_id: branchId,
+          supplier_id: supplierId,
+          items,
+        }),
+      },
+    ),
   list: () => apiRequest<{ inventory: InventoryItem[] }>("/inventory"),
   movements: (limit = 100) =>
     apiRequest<{ movements: InventoryMovement[] }>(

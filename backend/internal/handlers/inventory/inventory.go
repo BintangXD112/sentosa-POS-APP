@@ -1,12 +1,15 @@
 package inventory
 
 import (
+	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"pos-backend/internal/database"
 )
 
@@ -22,9 +25,11 @@ type StockItem struct {
 }
 
 type StockAdjustmentRequest struct {
-	ProductID uuid.UUID `json:"product_id"`
-	NewStock  int       `json:"new_stock"`
-	Notes     string    `json:"notes"`
+	ProductID   uuid.UUID `json:"product_id"`
+	NewStock    *int      `json:"new_stock"`
+	AddQuantity *int      `json:"add_quantity"`
+	RequestID   uuid.UUID `json:"request_id"`
+	Notes       string    `json:"notes"`
 }
 
 type MovementRecord struct {
@@ -92,58 +97,94 @@ func AdjustStock(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request payload"})
 	}
 
-	if req.NewStock < 0 {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Negative stock is disallowed"})
+	if req.ProductID == uuid.Nil || (req.NewStock == nil) == (req.AddQuantity == nil) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Provide a product and exactly one stock quantity"})
+	}
+	if req.AddQuantity != nil && req.RequestID == uuid.Nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "ID permintaan tambah stok wajib diisi"})
+	}
+	if (req.NewStock != nil && (*req.NewStock < 0 || *req.NewStock > math.MaxInt32)) ||
+		(req.AddQuantity != nil && (*req.AddQuantity <= 0 || *req.AddQuantity > math.MaxInt32)) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid stock quantity"})
 	}
 
-	tx, err := database.Pool.Begin(c.Context())
+	ctx := c.Context()
+	tx, err := database.Pool.Begin(ctx)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to begin transaction"})
 	}
-	defer tx.Rollback(c.Context())
+	defer tx.Rollback(ctx)
+
+	// Create a zero balance if necessary. A concurrent insert waits on the
+	// unique branch/product key before we read the balance under a row lock.
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO branch_inventory (business_id, branch_id, product_id)
+		SELECT $1, $2, id FROM products WHERE id = $3 AND business_id = $1
+		ON CONFLICT (branch_id, product_id) DO NOTHING
+	`, bizID, branchID, req.ProductID); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to initialize inventory"})
+	}
 
 	var currentStock int
-	var invID uuid.UUID
-	err = tx.QueryRow(c.Context(), `
-		SELECT id, stock_quantity 
-		FROM branch_inventory 
-		WHERE branch_id = $1 AND product_id = $2
+	err = tx.QueryRow(ctx, `
+		SELECT stock_quantity FROM branch_inventory
+		WHERE business_id = $1 AND branch_id = $2 AND product_id = $3
 		FOR UPDATE
-	`, branchID, req.ProductID).Scan(&invID, &currentStock)
-
+	`, bizID, branchID, req.ProductID).Scan(&currentStock)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Product not found in this business"})
+	}
 	if err != nil {
-		// Insert if not yet exists
-		invID = uuid.New()
-		currentStock = 0
-		_, err = tx.Exec(c.Context(), `
-			INSERT INTO branch_inventory (id, business_id, branch_id, product_id, stock_quantity)
-			VALUES ($1, $2, $3, $4, $5)
-		`, invID, bizID, branchID, req.ProductID, req.NewStock)
-		if err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to create inventory record: " + err.Error()})
-		}
-	} else {
-		_, err = tx.Exec(c.Context(), `
-			UPDATE branch_inventory 
-			SET stock_quantity = $1, updated_at = NOW() 
-			WHERE id = $2
-		`, req.NewStock, invID)
-		if err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update inventory"})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to lock inventory"})
+	}
+
+	reference := "ADJUST"
+	if req.AddQuantity != nil {
+		reference = "ADJUST-" + req.RequestID.String()
+		var quantity, balance int
+		err := tx.QueryRow(ctx, `
+			SELECT quantity, balance_after FROM inventory_movements
+			WHERE business_id = $1 AND branch_id = $2 AND product_id = $3
+			  AND user_id = $4 AND movement_type = 'adjustment' AND reference_id = $5
+		`, bizID, branchID, req.ProductID, userID, reference).Scan(&quantity, &balance)
+		switch {
+		case err == nil:
+			if quantity != *req.AddQuantity {
+				return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "Penambahan stok sebelumnya sudah tersimpan. Muat ulang stok sebelum menambahkan lagi."})
+			}
+			return stockAdjustmentResponse(c, req.ProductID, balance-quantity, balance)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to check previous stock adjustment"})
 		}
 	}
 
-	diff := req.NewStock - currentStock
+	var newStock int
+	if req.AddQuantity != nil {
+		if *req.AddQuantity > math.MaxInt32-currentStock {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Stock quantity exceeds the maximum"})
+		}
+		newStock = currentStock + *req.AddQuantity
+	} else {
+		newStock = *req.NewStock
+	}
+	if _, err = tx.Exec(ctx, `
+		UPDATE branch_inventory SET stock_quantity = $4, updated_at = NOW()
+		WHERE business_id = $1 AND branch_id = $2 AND product_id = $3
+	`, bizID, branchID, req.ProductID, newStock); err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update inventory"})
+	}
+
+	diff := newStock - currentStock
 	notes := req.Notes
 	if notes == "" {
-		notes = fmt.Sprintf("Penyesuaian stok manual dari %d ke %d", currentStock, req.NewStock)
+		notes = fmt.Sprintf("Penyesuaian stok manual dari %d ke %d", currentStock, newStock)
 	}
 
 	_, err = tx.Exec(c.Context(), `
 		INSERT INTO inventory_movements (
 			business_id, branch_id, product_id, movement_type, quantity, balance_after, reference_id, notes, user_id
-		) VALUES ($1, $2, $3, 'adjustment', $4, $5, 'ADJUST', $6, $7)
-	`, bizID, branchID, req.ProductID, diff, req.NewStock, notes, userID)
+		) VALUES ($1, $2, $3, 'adjustment', $4, $5, $6, $7, $8)
+	`, bizID, branchID, req.ProductID, diff, newStock, reference, notes, userID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to record movement: " + err.Error()})
 	}
@@ -154,17 +195,21 @@ func AdjustStock(c *fiber.Ctx) error {
 
 	database.LogAudit(c.Context(), bizID, &userID, "inventory.adjust", "product", req.ProductID.String(), map[string]interface{}{
 		"initial_stock": currentStock,
-		"new_stock":     req.NewStock,
+		"new_stock":     newStock,
 		"diff":          diff,
 		"notes":         notes,
 	}, c.IP(), c.Get("User-Agent"))
 
+	return stockAdjustmentResponse(c, req.ProductID, currentStock, newStock)
+}
+
+func stockAdjustmentResponse(c *fiber.Ctx, productID uuid.UUID, oldStock, newStock int) error {
 	return c.JSON(fiber.Map{
 		"message":       "Stock successfully adjusted",
-		"product_id":    req.ProductID,
-		"initial_stock": currentStock,
-		"new_stock":     req.NewStock,
-		"diff":          diff,
+		"product_id":    productID,
+		"initial_stock": oldStock,
+		"new_stock":     newStock,
+		"diff":          newStock - oldStock,
 	})
 }
 
