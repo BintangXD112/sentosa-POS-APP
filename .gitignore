@@ -33,3 +33,5 @@ backend/dist/
 # Logs
 *.log
 logs/
+.vercel
+.env*
