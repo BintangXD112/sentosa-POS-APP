@@ -44,7 +44,7 @@ export const ForgotPasswordPage: React.FC<ForgotPasswordPageProps> = ({
   };
 
   return (
-    <main className="min-h-screen bg-[var(--app-bg)] flex flex-col justify-center items-center p-4">
+    <main className="auth-screen min-h-screen bg-[var(--app-bg)] flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-sm">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-11 h-11 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">

@@ -450,7 +450,7 @@ export const SuppliersPage: React.FC = () => {
             />
             <input
               id="supplier-search"
-              type="text"
+              type="search" enterKeyHint="search"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);

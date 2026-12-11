@@ -209,7 +209,7 @@ export const SalesHistoryPage: React.FC = () => {
           />
           <input
             id="sales-search"
-            type="text"
+            type="search" enterKeyHint="search"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);

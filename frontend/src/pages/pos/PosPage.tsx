@@ -82,7 +82,7 @@ export const PosPage: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.key === "/" &&
-        document.activeElement !== searchInputRef.current &&
+        !(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest("input, textarea, select"))) &&
         !isCheckoutOpen &&
         !completedSale
       ) {
@@ -977,7 +977,7 @@ export const PosPage: React.FC = () => {
           onClick={() => setIsCheckoutOpen(false)}
         >
           <div
-            className="surface-card rounded-xl w-full max-w-md overflow-hidden shadow-2xl"
+            className="surface-card rounded-xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-4 border-b border-[var(--line)] flex items-center justify-between">
@@ -997,7 +997,7 @@ export const PosPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
+            <div className="p-4 sm:p-5 space-y-5 min-h-0 overflow-y-auto overscroll-contain">
               <div className="p-4 surface-inset rounded-lg flex items-center justify-between">
                 <span className="text-sm font-medium text-[var(--text-secondary)]">
                   Perkiraan Tagihan
@@ -1264,10 +1264,10 @@ export const PosPage: React.FC = () => {
 
                   <div className="p-3 rounded-lg surface-inset flex items-center justify-between text-sm">
                     <span className="text-[var(--text-secondary)]">
-                      Kembalian
+                      {cashTendered < cashDue ? "Masih kurang" : "Kembalian"}
                     </span>
                     <span className="font-mono font-bold text-[var(--text-primary)]">
-                      {formatIDR(Math.max(0, cashTendered - cashDue))}
+                      {formatIDR(Math.abs(cashTendered - cashDue))}
                     </span>
                   </div>
                 </div>
@@ -1316,7 +1316,7 @@ export const PosPage: React.FC = () => {
                   (paymentMethod === "qris" && qrisStatus !== "paid")
                 }
                 onClick={executeCheckout}
-                className="btn-primary w-full text-sm"
+                className="btn-primary sticky bottom-0 w-full text-sm shadow-md"
               >
                 {checkoutLoading
                   ? "Memproses Transaksi..."

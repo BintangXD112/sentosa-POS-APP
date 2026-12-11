@@ -199,7 +199,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
   };
 
   return (
-    <main className="min-h-screen bg-[var(--app-bg)] flex flex-col justify-center items-center p-4 relative">
+    <main className="auth-screen min-h-screen bg-[var(--app-bg)] flex flex-col justify-center items-center p-4 relative">
       <div className="absolute top-4 right-4">
         <button
           type="button"
@@ -426,7 +426,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onForgotPassword }) => {
                   className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5"
                   htmlFor="login-username"
                 >
-                  Username atau Email
+                  Username
                 </label>
                 <div className="relative">
                   <User

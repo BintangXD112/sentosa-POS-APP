@@ -221,6 +221,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[var(--app-bg)] text-[var(--text-primary)] font-sans">
+      <a href="#workspace" onClick={event => { event.preventDefault(); document.getElementById("workspace")?.focus(); }} className="skip-workspace">Langsung ke konten</a>
       <div className="hidden lg:block">
         <Sidebar
           activeTab={activeTab}
@@ -248,6 +249,7 @@ export function App() {
               setActiveTab={(tab) => {
                 setActiveTab(tab);
                 setMobileSidebarOpen(false);
+                requestAnimationFrame(() => document.getElementById("workspace")?.focus());
               }}
               collapsed={false}
               setCollapsed={() => {}}
@@ -265,7 +267,8 @@ export function App() {
       />
 
       <main
-        className={`transition-all duration-200 ${
+        id="workspace" tabIndex={-1}
+        className={`workspace transition-all duration-200 ${
           sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"
         } pt-14 lg:pt-0 min-h-screen`}
       >

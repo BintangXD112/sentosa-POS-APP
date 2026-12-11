@@ -585,7 +585,7 @@ export const InventoryPage: React.FC = () => {
             />
             <input
               id="inventory-search"
-              type="text"
+              type="search" enterKeyHint="search"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);

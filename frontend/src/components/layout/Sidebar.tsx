@@ -53,6 +53,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const totalCartItems = useCartStore((s) => s.getTotalItems());
   const { colorMode, toggleColorMode } = useThemeStore();
   const [showBranchMenu, setShowBranchMenu] = useState(false);
+  const [menuSearch, setMenuSearch] = useState("");
   const branchMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -288,13 +289,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* Navigation Groups */}
+      {!collapsed && (
+        <div className="px-3 pt-3">
+          <input type="search" aria-label="Cari menu" placeholder="Cari menu…"
+            className="input-field w-full px-3" value={menuSearch}
+            onChange={(event) => setMenuSearch(event.target.value)} />
+        </div>
+      )}
       <nav
         className="flex-1 py-3 px-2 overflow-y-auto space-y-5"
         aria-label="Menu aplikasi"
       >
+        {!collapsed && menuSearch.trim() && !navSections.some(section => section.items.some(item =>
+          (!item.roles || (user && item.roles.includes(user.role))) &&
+          item.label.toLowerCase().includes(menuSearch.trim().toLowerCase())
+        )) && <p role="status" className="px-3 text-sm text-[var(--text-muted)]">Menu tidak ditemukan.</p>}
         {navSections.map((sec, idx) => {
           const visibleItems = sec.items.filter((item) => {
+            if (!collapsed && !item.label.toLowerCase().includes(menuSearch.trim().toLowerCase())) return false;
             if (!item.roles) return true;
             return user && item.roles.includes(user.role);
           });
@@ -320,7 +332,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => { setMenuSearch(""); setActiveTab(item.id); }}
                     aria-current={isActive ? "page" : undefined}
                     aria-label={collapsed ? item.label : undefined}
                     title={collapsed ? item.label : undefined}
@@ -462,6 +474,7 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({
   const tabLabels: Record<string, string> = {
     dashboard: "Dashboard",
     pos: "Kasir",
+    discounts: "Diskon & Promo",
     inventory: "Inventaris",
     suppliers: "Supplier",
     sales: "Transaksi",
