@@ -22,6 +22,10 @@ func hashPassword(password string) string {
 
 func main() {
 	_ = godotenv.Load()
+	seedPassword := os.Getenv("SEED_PASSWORD")
+	if seedPassword == "" || seedPassword == "password123" {
+		log.Fatal("SEED_PASSWORD wajib diisi dengan password unik sebelum menjalankan seed")
+	}
 
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -73,7 +77,7 @@ func main() {
 	}
 
 	// 3. Users
-	hashedPass := hashPassword("password123")
+	hashedPass := hashPassword(seedPassword)
 	userOwnerID := uuid.New()
 	userManagerID := uuid.New()
 	userCashierID := uuid.New()

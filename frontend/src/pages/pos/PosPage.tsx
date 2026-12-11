@@ -709,7 +709,7 @@ export const PosPage: React.FC = () => {
                 placeholder="Cari nama produk, SKU, atau barcode..."
                 className="input-field w-full pl-10 pr-12 text-sm"
               />
-              {searchQuery && (
+              {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
@@ -718,6 +718,10 @@ export const PosPage: React.FC = () => {
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
+              ) : (
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-[var(--line)] bg-[var(--surface-2)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]" aria-hidden="true">
+                  / untuk cari
+                </span>
               )}
             </div>
 

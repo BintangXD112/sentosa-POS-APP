@@ -1,6 +1,8 @@
 package pos
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -83,21 +85,31 @@ func ProcessCheckout(c *fiber.Ctx) error {
 			"error": "Idempotency key is required",
 		})
 	}
+	requestBytes, _ := json.Marshal(req)
+	requestHashBytes := sha256.Sum256(requestBytes)
+	requestHash := hex.EncodeToString(requestHashBytes[:])
 
 	// Check if this idempotency key already processed
 	var savedStatus int
 	var savedBody string
+	var savedHash string
 	err := database.Pool.QueryRow(c.Context(), `
-		SELECT response_status, response_body 
+		SELECT response_status, response_body, request_hash
 		FROM idempotency_records 
 		WHERE key = $1 AND business_id = $2
-	`, req.IdempotencyKey, bizID).Scan(&savedStatus, &savedBody)
+	`, req.IdempotencyKey, bizID).Scan(&savedStatus, &savedBody, &savedHash)
 
 	if err == nil {
+		if savedHash != "" && savedHash != requestHash {
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "Idempotency key sudah digunakan untuk transaksi berbeda"})
+		}
 		// Return saved idempotent response
 		c.Set("Content-Type", "application/json")
 		c.Set("X-Idempotent-Replay", "true")
 		return c.Status(savedStatus).SendString(savedBody)
+	}
+	if err != pgx.ErrNoRows {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal memeriksa transaksi sebelumnya"})
 	}
 
 	if len(req.Items) == 0 {
@@ -127,7 +139,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	tx, err := database.Pool.Begin(c.Context())
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to begin transaction: " + err.Error(),
+			"error": "Gagal memulai transaksi",
 		})
 	}
 	defer tx.Rollback(c.Context())
@@ -224,7 +236,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 				})
 			}
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"error": "Failed to lock inventory: " + err.Error(),
+				"error": "Gagal memeriksa stok",
 			})
 		}
 
@@ -251,7 +263,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		`, newStock, inventoryID)
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"error": "Failed to deduct inventory: " + err.Error(),
+				"error": "Gagal memperbarui stok",
 			})
 		}
 
@@ -341,7 +353,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	`, saleID, bizID, branchID, userID, receiptNumber, calculatedSubtotal, discountAmount, 0, totalAmount, req.Notes, shiftID, req.CustomerID, loyaltyPoints, req.LoyaltyPointsToRedeem)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to record sale: " + err.Error(),
+			"error": "Gagal mencatat transaksi",
 		})
 	}
 	if req.CustomerID != nil && (loyaltyPoints > 0 || req.LoyaltyPointsToRedeem > 0) {
@@ -361,7 +373,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 		`, lineID, saleID, line.ProductID, line.ProductName, line.UnitPrice, line.Quantity, line.Subtotal, line.CostPrice)
 		if err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"error": "Failed to record sale line: " + err.Error(),
+				"error": "Gagal mencatat rincian transaksi",
 			})
 		}
 
@@ -390,7 +402,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	`, paymentID, saleID, req.Payment.Method, amountPaid, changeDue)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to record payment: " + err.Error(),
+			"error": "Gagal mencatat pembayaran",
 		})
 	}
 	if req.AdditionalPayment != nil {
@@ -429,8 +441,8 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	_, err = tx.Exec(c.Context(), `
 		INSERT INTO idempotency_records (
 			key, business_id, endpoint, request_hash, response_status, response_body
-		) VALUES ($1, $2, '/api/v1/checkout', '', 200, $3)
-	`, req.IdempotencyKey, bizID, string(respJSON))
+		) VALUES ($1, $2, '/api/v1/checkout', $3, 200, $4)
+	`, req.IdempotencyKey, bizID, requestHash, string(respJSON))
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to save idempotency record: " + err.Error(),
@@ -440,7 +452,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	// Commit Transaction
 	if err := tx.Commit(c.Context()); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to commit checkout transaction: " + err.Error(),
+			"error": "Gagal menyimpan transaksi. Periksa riwayat sebelum mencoba ulang.",
 		})
 	}
 

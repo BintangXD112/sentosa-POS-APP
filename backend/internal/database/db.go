@@ -20,6 +20,9 @@ func ConnectDB() *pgxpool.Pool {
 	if err != nil {
 		log.Fatalf("Failed to parse DATABASE_URL: %v", err)
 	}
+	// Keep aggregate connections predictable when multiple Vercel instances start.
+	config.MaxConns = 8
+	config.MinConns = 0
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), config)
 	if err != nil {

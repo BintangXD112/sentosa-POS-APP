@@ -5,11 +5,11 @@ import (
 	"net"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
+	"pos-backend/internal/database"
 )
 
 func getOutboundIP() string {
@@ -65,11 +65,6 @@ type qrisSession struct {
 	PaidAt     *time.Time
 }
 
-var (
-	qrisSessions   = make(map[string]*qrisSession)
-	qrisSessionsMu sync.RWMutex
-)
-
 type CreateQRISSessionRequest struct {
 	Amount int64 `json:"amount"`
 }
@@ -88,18 +83,11 @@ func CreateQRISSession(c *fiber.Ctx) error {
 
 	sessionID := uuid.New().String()
 
-	qrisSessionsMu.Lock()
-	qrisSessions[sessionID] = &qrisSession{
-		ID:         sessionID,
-		BusinessID: bizID,
-		Amount:     req.Amount,
-		Status:     "pending",
-		CreatedAt:  time.Now(),
+	_, err := database.Pool.Exec(c.Context(), `INSERT INTO qris_sessions(id,business_id,amount) VALUES($1,$2,$3)`, sessionID, bizID, req.Amount)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal membuat sesi QRIS"})
 	}
-	qrisSessionsMu.Unlock()
-
-	// Cleanup old sessions (> 10 minutes) to avoid memory leak
-	go cleanupExpiredSessions()
+	_, _ = database.Pool.Exec(c.Context(), `DELETE FROM qris_sessions WHERE expires_at < NOW()`)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -131,11 +119,9 @@ func CreateQRISSession(c *fiber.Ctx) error {
 func GetQRISStatus(c *fiber.Ctx) error {
 	sessionID := c.Params("id")
 
-	qrisSessionsMu.RLock()
-	session, exists := qrisSessions[sessionID]
-	qrisSessionsMu.RUnlock()
-
-	if !exists {
+	var session qrisSession
+	err := database.Pool.QueryRow(c.Context(), `SELECT id,business_id,amount,status,created_at,paid_at FROM qris_sessions WHERE id=$1 AND expires_at>NOW()`, sessionID).Scan(&session.ID, &session.BusinessID, &session.Amount, &session.Status, &session.CreatedAt, &session.PaidAt)
+	if err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "Session not found"})
 	}
 
@@ -150,11 +136,9 @@ func GetQRISStatus(c *fiber.Ctx) error {
 func ConfirmQRISPage(c *fiber.Ctx) error {
 	sessionID := c.Params("id")
 
-	qrisSessionsMu.RLock()
-	session, exists := qrisSessions[sessionID]
-	qrisSessionsMu.RUnlock()
-
-	if !exists {
+	var session qrisSession
+	err := database.Pool.QueryRow(c.Context(), `SELECT id,business_id,amount,status,created_at,paid_at FROM qris_sessions WHERE id=$1 AND expires_at>NOW()`, sessionID).Scan(&session.ID, &session.BusinessID, &session.Amount, &session.Status, &session.CreatedAt, &session.PaidAt)
+	if err != nil {
 		c.Set("Content-Type", "text/html; charset=utf-8")
 		return c.SendString(errorPage("Session Tidak Ditemukan", "Link pembayaran sudah kedaluwarsa atau tidak valid."))
 	}
@@ -172,16 +156,12 @@ func ConfirmQRISPage(c *fiber.Ctx) error {
 func PayQRIS(c *fiber.Ctx) error {
 	sessionID := c.Params("id")
 
-	qrisSessionsMu.Lock()
-	session, exists := qrisSessions[sessionID]
-	if exists && session.Status == "pending" {
-		now := time.Now()
-		session.Status = "paid"
-		session.PaidAt = &now
+	var session qrisSession
+	err := database.Pool.QueryRow(c.Context(), `UPDATE qris_sessions SET status='paid',paid_at=NOW() WHERE id=$1 AND status='pending' AND expires_at>NOW() RETURNING id,business_id,amount,status,created_at,paid_at`, sessionID).Scan(&session.ID, &session.BusinessID, &session.Amount, &session.Status, &session.CreatedAt, &session.PaidAt)
+	if err != nil {
+		err = database.Pool.QueryRow(c.Context(), `SELECT id,business_id,amount,status,created_at,paid_at FROM qris_sessions WHERE id=$1 AND expires_at>NOW()`, sessionID).Scan(&session.ID, &session.BusinessID, &session.Amount, &session.Status, &session.CreatedAt, &session.PaidAt)
 	}
-	qrisSessionsMu.Unlock()
-
-	if !exists {
+	if err != nil {
 		c.Set("Content-Type", "text/html; charset=utf-8")
 		return c.Status(fiber.StatusNotFound).SendString(errorPage("Session Tidak Ditemukan", "Link pembayaran sudah kedaluwarsa."))
 	}
@@ -301,15 +281,4 @@ p{font-size:13px;color:#94a3b8}
 </div>
 </body>
 </html>`, title, title, message)
-}
-
-func cleanupExpiredSessions() {
-	threshold := 10 * time.Minute
-	qrisSessionsMu.Lock()
-	defer qrisSessionsMu.Unlock()
-	for id, s := range qrisSessions {
-		if time.Since(s.CreatedAt) > threshold {
-			delete(qrisSessions, id)
-		}
-	}
 }

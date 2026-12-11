@@ -37,6 +37,17 @@ func AuthRequired() fiber.Handler {
 		c.Locals("role", claims.Role)
 		c.Locals("username", claims.Username)
 		c.Locals("full_name", claims.FullName)
+		// Enforce account changes immediately instead of honoring stale role claims
+		// until the JWT expires.
+		var active bool
+		var currentRole string
+		var fullName string
+		err = database.Pool.QueryRow(c.Context(), `SELECT is_active, role, full_name FROM users WHERE id=$1 AND business_id=$2`, claims.UserID, claims.BusinessID).Scan(&active, &currentRole, &fullName)
+		if err != nil || !active {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Akun tidak aktif atau sesi sudah dicabut"})
+		}
+		c.Locals("role", currentRole)
+		c.Locals("full_name", fullName)
 
 		return c.Next()
 	}

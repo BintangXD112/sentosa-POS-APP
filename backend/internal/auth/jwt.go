@@ -21,9 +21,6 @@ type Claims struct {
 
 func getSecret() []byte {
 	secret := os.Getenv("JWT_SECRET")
-	if secret == "" {
-		secret = "default_fallback_jwt_pos_secret_key"
-	}
 	return []byte(secret)
 }
 
@@ -38,6 +35,9 @@ func GetTokenDuration() time.Duration {
 }
 
 func GenerateToken(userID, businessID uuid.UUID, username, role, fullName string) (string, error) {
+	if len(getSecret()) < 32 {
+		return "", errors.New("JWT_SECRET must be configured with at least 32 characters")
+	}
 	duration := GetTokenDuration()
 	claims := Claims{
 		UserID:     userID,
@@ -57,6 +57,9 @@ func GenerateToken(userID, businessID uuid.UUID, username, role, fullName string
 }
 
 func ParseToken(tokenStr string) (*Claims, error) {
+	if len(getSecret()) < 32 {
+		return nil, errors.New("JWT_SECRET must be configured with at least 32 characters")
+	}
 	token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(t *jwt.Token) (interface{}, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("unexpected signing method")

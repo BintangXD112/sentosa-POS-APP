@@ -40,6 +40,9 @@ func Login(c *fiber.Ctx) error {
 	if req.Username == "" || req.Password == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Username and password are required"})
 	}
+	if len(req.Username) > 100 || len(req.Password) > 1024 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Kredensial tidak valid"})
+	}
 	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
 
 	var user struct {

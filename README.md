@@ -11,12 +11,12 @@ Akun berikut dibuat oleh `cmd/seed` saat database pertama kali diinisialisasi.
 
 | Role | Username | Password | Akses |
 |------|----------|----------|-------|
-| **Owner / Super Admin** | `owner` | `password123` | Semua cabang, semua fitur, laporan |
-| **Branch Manager** | `manager` | `password123` | Manajemen produk, stok, laporan cabang |
-| **Kasir** | `cashier` | `password123` | POS checkout, riwayat transaksi |
-| **Staf Gudang** | `inventory` | `password123` | Stok, penyesuaian, mutasi barang |
+| **Owner / Super Admin** | `owner` | Ditentukan melalui `SEED_PASSWORD` | Semua cabang, semua fitur, laporan |
+| **Branch Manager** | `manager` | Ditentukan melalui `SEED_PASSWORD` | Manajemen produk, stok, laporan cabang |
+| **Kasir** | `cashier` | Ditentukan melalui `SEED_PASSWORD` | POS checkout, riwayat transaksi |
+| **Staf Gudang** | `inventory` | Ditentukan melalui `SEED_PASSWORD` | Stok, penyesuaian, mutasi barang |
 
-> **Catatan:** Ubah password semua akun sebelum deploy ke lingkungan produksi.
+> **Catatan:** Seed mensyaratkan `SEED_PASSWORD` yang unik; akun pengguna harus menerima password berbeda setelah login pertama.
 
 ---
 
@@ -91,8 +91,11 @@ All migrations applied successfully!
 ### 3. Seed Data Awal (Opsional — sekali saja)
 
 ```powershell
+$env:SEED_PASSWORD = "password-unik-untuk-seed"
 go run ./cmd/seed
 ```
+
+Set `SEED_PASSWORD` ke nilai rahasia yang unik sebelum menjalankan perintah seed.
 
 Perintah ini membuat: 1 bisnis, 2 cabang, 4 user (lihat tabel akun di atas), 3 kategori, 3 unit, 8 produk, dan stok awal.
 
