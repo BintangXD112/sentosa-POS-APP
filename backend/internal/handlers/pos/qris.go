@@ -210,7 +210,7 @@ func confirmPage(amount int64, sessionID string) string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>Pembayaran QRIS</title>
+<title>Simulasi QRIS</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#f8fafc;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -232,15 +232,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <div class="card">
   <div class="brand">🏪</div>
   <div class="name">Sentosa Retail Group</div>
-  <div class="sub">Pembayaran QRIS</div>
+  <div class="sub">Simulasi QRIS</div>
   <div class="divider"></div>
   <div class="qris-logo"><span>QRIS</span></div>
   <div class="label">Total Tagihan</div>
   <div class="amount">Rp %s</div>
   <form method="POST" action="/api/v1/qris/pay/%s">
-    <button type="submit" class="btn">✓&nbsp; Konfirmasi Pembayaran</button>
+    <button type="submit" class="btn">✓&nbsp; Konfirmasi simulasi</button>
   </form>
-  <p class="note">Tekan tombol untuk mengkonfirmasi pembayaran.<br>Kasir akan menerima notifikasi otomatis.</p>
+  <p class="note">Simulasi ini tidak memindahkan dana.</p>
 </div>
 </body>
 </html>`, rupiahFormat(amount), sessionID)
@@ -252,7 +252,7 @@ func successPage(amount int64) string {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>Pembayaran Berhasil</title>
+<title>Simulasi selesai</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f172a;color:#f8fafc;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -268,10 +268,10 @@ p{font-size:13px;color:#64748b;line-height:1.6}
 <body>
 <div class="card">
   <div class="check">✓</div>
-  <h1>Pembayaran Berhasil!</h1>
+  <h1>Simulasi selesai</h1>
   <div class="amount">Rp %s</div>
-  <div class="badge">LUNAS</div>
-  <p>Transaksi dikonfirmasi.<br>Tunjukkan layar ini kepada kasir jika diperlukan.</p>
+  <div class="badge">SIMULASI</div>
+  <p>Tidak ada dana yang dipindahkan atau penjualan yang dicatat.</p>
 </div>
 </body>
 </html>`, rupiahFormat(amount))

@@ -41,7 +41,9 @@ export const PosPage: React.FC = () => {
     "cash" | "transfer" | "qris" | "debit"
   >("cash");
   const [isSplitPayment, setIsSplitPayment] = useState(false);
-  const [splitPaymentMethod, setSplitPaymentMethod] = useState<"transfer" | "debit">("transfer");
+  const [splitPaymentMethod, setSplitPaymentMethod] = useState<
+    "transfer" | "debit"
+  >("transfer");
   const [splitPaymentAmount, setSplitPaymentAmount] = useState(0);
   const [cashTendered, setCashTendered] = useState<number>(0);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -231,6 +233,7 @@ export const PosPage: React.FC = () => {
   const startQrisSession = useCallback(
     async (amount: number) => {
       try {
+        setQrisPayUrl("");
         setQrisStatus("pending");
         const res = await apiRequest<{
           session_id: string;
@@ -325,6 +328,10 @@ export const PosPage: React.FC = () => {
   };
 
   const executeCheckout = async () => {
+    if (paymentMethod === "qris") {
+      setIsCheckoutOpen(false);
+      return;
+    }
     if (!currentBranch) return;
     if (paymentMethod === "cash" && cashTendered < cashDue) {
       setCheckoutError("Jumlah uang tunai kurang dari sisa tagihan.");
@@ -346,8 +353,7 @@ export const PosPage: React.FC = () => {
         notes: `Transaksi Kasir - ${currentBranch.name}`,
         customer_id: selectedCustomerId || undefined,
         promo_code: promoCode.trim() || undefined,
-        loyalty_points_to_redeem:
-          paymentMethod === "qris" ? 0 : loyaltyPointsToRedeem,
+        loyalty_points_to_redeem: loyaltyPointsToRedeem,
         additional_payment:
           isSplitPayment && splitPaymentAmount > 0
             ? { method: splitPaymentMethod, amount: splitPaymentAmount }
@@ -402,9 +408,7 @@ export const PosPage: React.FC = () => {
 
   const quickCashOptions = Array.from(
     new Set(
-      [cashDue, 20000, 50000, 100000, 200000].filter(
-        (v) => v >= cashDue,
-      ),
+      [cashDue, 20000, 50000, 100000, 200000].filter((v) => v >= cashDue),
     ),
   ).slice(0, 4);
 
@@ -690,7 +694,8 @@ export const PosPage: React.FC = () => {
                     .then((res) => {
                       const match = res.products?.find(
                         (product) =>
-                          product.barcode?.toLocaleLowerCase() === scannedCode ||
+                          product.barcode?.toLocaleLowerCase() ===
+                            scannedCode ||
                           product.sku.toLocaleLowerCase() === scannedCode,
                       );
                       if (!addScannedProduct(match)) {
@@ -1148,7 +1153,9 @@ export const PosPage: React.FC = () => {
                         id="split-payment-method"
                         value={splitPaymentMethod}
                         onChange={(e) =>
-                          setSplitPaymentMethod(e.target.value as "transfer" | "debit")
+                          setSplitPaymentMethod(
+                            e.target.value as "transfer" | "debit",
+                          )
                         }
                         className="input-field w-full text-sm"
                       >
@@ -1172,7 +1179,10 @@ export const PosPage: React.FC = () => {
                         onChange={(e) => {
                           const amount = Math.max(
                             0,
-                            Math.min(Number(e.target.value) || 0, Math.max(0, estimatedTotal - 1)),
+                            Math.min(
+                              Number(e.target.value) || 0,
+                              Math.max(0, estimatedTotal - 1),
+                            ),
                           );
                           setSplitPaymentAmount(amount);
                           setCashTendered(Math.max(0, estimatedTotal - amount));
@@ -1189,7 +1199,7 @@ export const PosPage: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: "cash", label: "Tunai", icon: Banknote },
-                    { id: "qris", label: "QRIS", icon: QrCode },
+                    { id: "qris", label: "QRIS (simulasi)", icon: QrCode },
                     { id: "transfer", label: "Transfer", icon: Building2 },
                     { id: "debit", label: "Kartu Debit", icon: CreditCard },
                   ].map((m) => {
@@ -1243,7 +1253,7 @@ export const PosPage: React.FC = () => {
                         onClick={() => setCashTendered(amt)}
                         className="min-h-[38px] px-3 rounded-md border border-[var(--line)] bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-xs font-mono font-semibold text-[var(--text-primary)]"
                       >
-                      {amt === cashDue ? "Uang Pas" : formatIDR(amt)}
+                        {amt === cashDue ? "Uang Pas" : formatIDR(amt)}
                       </button>
                     ))}
                   </div>
@@ -1268,10 +1278,10 @@ export const PosPage: React.FC = () => {
                         aria-hidden="true"
                       />
                       <p className="text-sm font-bold text-[var(--text-primary)]">
-                        Pembayaran QRIS Diterima
+                        Simulasi QRIS selesai
                       </p>
                       <p className="text-xs text-[var(--text-secondary)]">
-                        Tekan Selesaikan Transaksi untuk mencetak struk.
+                        Keranjang tetap tersedia untuk pembayaran sebenarnya.
                       </p>
                     </div>
                   ) : qrisPayUrl ? (
@@ -1280,7 +1290,7 @@ export const PosPage: React.FC = () => {
                         <QRCodeSVG value={qrisPayUrl} size={160} />
                       </div>
                       <p className="text-xs text-[var(--text-secondary)]">
-                        Menunggu pembayaran pelanggan sebesar{" "}
+                        Menunggu konfirmasi simulasi sebesar{" "}
                         <strong className="font-mono">
                           {formatIDR(subtotal)}
                         </strong>
@@ -1306,7 +1316,9 @@ export const PosPage: React.FC = () => {
               >
                 {checkoutLoading
                   ? "Memproses Transaksi..."
-                  : "Selesaikan Transaksi"}
+                  : paymentMethod === "qris"
+                    ? "Tutup simulasi"
+                    : "Selesaikan Transaksi"}
               </button>
             </div>
           </div>

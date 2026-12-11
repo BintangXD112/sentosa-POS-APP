@@ -111,10 +111,12 @@ func ProcessCheckout(c *fiber.Ctx) error {
 
 	// Validate payment methods
 	switch req.Payment.Method {
-	case "cash", "transfer", "qris", "debit":
+	case "qris":
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "QRIS hanya tersedia untuk simulasi"})
+	case "cash", "transfer", "debit":
 	default:
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "Unsupported payment method. Supported: cash, transfer, qris, debit",
+			"error": "Unsupported payment method. Supported: cash, transfer, debit",
 		})
 	}
 	if req.AdditionalPayment != nil && (req.Payment.Method != "cash" || (req.AdditionalPayment.Method != "transfer" && req.AdditionalPayment.Method != "debit") || req.AdditionalPayment.Amount <= 0) {
@@ -128,6 +130,7 @@ func ProcessCheckout(c *fiber.Ctx) error {
 			"error": "Failed to begin transaction: " + err.Error(),
 		})
 	}
+	defer tx.Rollback(c.Context())
 	if req.CustomerID != nil {
 		var exists bool
 		if err := tx.QueryRow(c.Context(), `SELECT EXISTS(SELECT 1 FROM customers WHERE id=$1 AND business_id=$2)`, *req.CustomerID, bizID).Scan(&exists); err != nil || !exists {
@@ -140,7 +143,6 @@ func ProcessCheckout(c *fiber.Ctx) error {
 			}
 		}
 	}
-	defer tx.Rollback(c.Context())
 
 	// Every sale must belong to an active cashier shift so it can be reconciled.
 	var shiftID uuid.UUID
@@ -319,13 +321,15 @@ func ProcessCheckout(c *fiber.Ctx) error {
 	datePrefix := time.Now().Format("20060102")
 	var seqCount int
 	err = tx.QueryRow(c.Context(), `
-		SELECT COUNT(*) FROM sales 
-		WHERE business_id = $1 AND receipt_number LIKE $2
-	`, bizID, "RCP-"+datePrefix+"-%").Scan(&seqCount)
+		INSERT INTO receipt_counters (business_id, receipt_day, last_number) VALUES ($1, $2, 1)
+		ON CONFLICT (business_id, receipt_day) DO UPDATE
+		SET last_number = receipt_counters.last_number + 1
+		RETURNING last_number
+	`, bizID, datePrefix).Scan(&seqCount)
 	if err != nil {
-		seqCount = 0
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Gagal membuat nomor struk"})
 	}
-	receiptNumber := fmt.Sprintf("RCP-%s-%04d", datePrefix, seqCount+1)
+	receiptNumber := fmt.Sprintf("RCP-%s-%04d", datePrefix, seqCount)
 	loyaltyPoints := int(totalAmount / 10000)
 	// Insert Sale Record
 	saleID := uuid.New()
