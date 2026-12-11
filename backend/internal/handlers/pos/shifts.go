@@ -28,7 +28,7 @@ func GetCurrentShift(c *fiber.Ctx) error {
 	bizID := c.Locals("business_id").(uuid.UUID)
 	branchID := c.Locals("branch_id").(uuid.UUID)
 	userID := c.Locals("user_id").(uuid.UUID)
-	return shiftQuery(c, `WHERE s.business_id=$1 AND s.branch_id=$2 AND s.user_id=$3 AND s.status='open'`, bizID, branchID, userID)
+	return shiftQuery(c, true, `WHERE s.business_id=$1 AND s.branch_id=$2 AND s.user_id=$3 AND s.status='open'`, bizID, branchID, userID)
 }
 
 func ListShifts(c *fiber.Ctx) error {
@@ -38,10 +38,10 @@ func ListShifts(c *fiber.Ctx) error {
 	if limit < 1 || limit > 100 {
 		limit = 30
 	}
-	return shiftQuery(c, `WHERE s.business_id=$1 AND s.branch_id=$2 ORDER BY s.opened_at DESC LIMIT $3`, bizID, branchID, limit)
+	return shiftQuery(c, false, `WHERE s.business_id=$1 AND s.branch_id=$2 ORDER BY s.opened_at DESC LIMIT $3`, bizID, branchID, limit)
 }
 
-func shiftQuery(c *fiber.Ctx, where string, args ...interface{}) error {
+func shiftQuery(c *fiber.Ctx, currentOnly bool, where string, args ...interface{}) error {
 	rows, err := database.Pool.Query(c.Context(), `SELECT s.id,s.branch_id,s.user_id,COALESCE(u.full_name,'Kasir'),s.opening_cash,s.closing_cash,CASE WHEN s.status='open' THEN s.opening_cash+COALESCE((SELECT SUM(p.amount_paid-p.change_due) FROM sales sale JOIN payments p ON p.sale_id=sale.id WHERE sale.shift_id=s.id AND sale.status='completed' AND p.payment_method='cash'),0) ELSE COALESCE(s.expected_cash,0) END,s.cash_difference,s.status,COALESCE(s.opening_notes,''),COALESCE(s.closing_notes,''),s.opened_at,s.closed_at FROM cashier_shifts s LEFT JOIN users u ON u.id=s.user_id `+where, args...)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal mengambil shift: " + err.Error()})
@@ -54,7 +54,7 @@ func shiftQuery(c *fiber.Ctx, where string, args ...interface{}) error {
 			out = append(out, s)
 		}
 	}
-	if c.Path() == "/shifts/current" {
+	if currentOnly {
 		if len(out) == 0 {
 			return c.JSON(fiber.Map{"shift": nil})
 		}

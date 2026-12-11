@@ -63,6 +63,7 @@ export const PosPage: React.FC = () => {
   const [completedSale, setCompletedSale] = useState<SaleDetail | null>(null);
   const [shift, setShift] = useState<any>(null);
   const [shiftCash, setShiftCash] = useState("0");
+  const [shiftLoading, setShiftLoading] = useState(true);
   const [shiftBusy, setShiftBusy] = useState(false);
   const [shiftError, setShiftError] = useState<string | null>(null);
   const [shiftSummary, setShiftSummary] = useState<{
@@ -151,11 +152,14 @@ export const PosPage: React.FC = () => {
   }, [loadProducts]);
 
   const loadShift = useCallback(async () => {
+    setShiftLoading(true);
     try {
       const res = await apiRequest<{ shift: any | null }>("/shifts/current");
       setShift(res.shift || null);
     } catch (e: any) {
       setShiftError(e?.message || "Gagal memuat status shift.");
+    } finally {
+      setShiftLoading(false);
     }
   }, []);
 
@@ -568,7 +572,7 @@ export const PosPage: React.FC = () => {
               shift ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"
             }
           >
-            {shift ? "Aktif" : "Belum dibuka"}
+            {shiftLoading ? "Memuat..." : shift ? "Aktif" : "Belum dibuka"}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -588,7 +592,7 @@ export const PosPage: React.FC = () => {
             <button
               type="button"
               onClick={closeShift}
-              disabled={shiftBusy}
+              disabled={shiftBusy || shiftLoading}
               className="btn-secondary text-xs"
             >
               Tutup Shift
@@ -597,7 +601,7 @@ export const PosPage: React.FC = () => {
             <button
               type="button"
               onClick={openShift}
-              disabled={shiftBusy}
+              disabled={shiftBusy || shiftLoading}
               className="btn-primary text-xs"
             >
               Buka Shift

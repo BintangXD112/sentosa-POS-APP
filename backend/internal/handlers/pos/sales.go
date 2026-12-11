@@ -124,8 +124,8 @@ func GetSaleByID(c *fiber.Ctx) error {
 		JOIN branches b ON s.branch_id = b.id
 		LEFT JOIN users u ON s.user_id = u.id
 		LEFT JOIN LATERAL (
-			SELECT STRING_AGG(DISTINCT payment_method, ' + ' ORDER BY payment_method),
-				SUM(amount_paid), SUM(change_due)
+			SELECT STRING_AGG(DISTINCT payment_method, ' + ' ORDER BY payment_method) AS payment_method,
+				SUM(amount_paid) AS amount_paid, SUM(change_due) AS change_due
 			FROM payments WHERE sale_id = s.id
 		) p ON true
 		WHERE s.id = $1 AND s.business_id = $2

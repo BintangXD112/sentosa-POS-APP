@@ -647,7 +647,7 @@ export const SettingsPage: React.FC<{ initialSection?: Section }> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       <header className="border-b border-[var(--line)] pb-4">
         <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
-          Pengaturan
+          {initialSection === "promotions" && activeSection === "promotions" ? "Diskon & Promo" : "Pengaturan"}
         </h1>
         <p className="text-sm text-[var(--text-secondary)] mt-0.5">
           Kelola akun, cabang, staf, dan preferensi tampilan.
