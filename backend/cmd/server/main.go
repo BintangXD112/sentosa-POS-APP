@@ -181,6 +181,8 @@ func main() {
 
 	// Inventory
 	branchScoped.Get("/inventory", inventoryHandler.GetBranchInventory)
+	branchScoped.Get("/inventory/restock", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.GetRestockCandidates)
+	branchScoped.Post("/inventory/restock/purchase-orders", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.CreatePurchaseOrder)
 	branchScoped.Post("/inventory/adjust", middleware.RequireRoles("owner", "branch_manager", "inventory_staff"), inventoryHandler.AdjustStock)
 	branchScoped.Get("/inventory/movements", inventoryHandler.GetInventoryMovements)
 	branchScoped.Get("/notifications", inventoryHandler.GetNotifications)

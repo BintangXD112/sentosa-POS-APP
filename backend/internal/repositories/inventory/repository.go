@@ -153,7 +153,13 @@ func (r *Repository) CreatePurchaseOrder(ctx context.Context, input PurchaseOrde
 	}
 	defer tx.Rollback(ctx)
 	id := uuid.New()
-	if _, err = tx.Exec(ctx, `INSERT INTO purchase_orders(id,business_id,branch_id,supplier_id,order_number,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`, id, input.BusinessID, input.BranchID, input.SupplierID, input.OrderNumber, input.Notes, input.UserID); err != nil {
+	result, err := tx.Exec(ctx, `
+		INSERT INTO purchase_orders(id,business_id,branch_id,supplier_id,order_number,notes,created_by)
+		SELECT $1,$2,b.id,$4,$5,$6,$7 FROM branches b
+		WHERE b.id=$3 AND b.business_id=$2
+		  AND ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM suppliers s WHERE s.id=$4 AND s.business_id=$2))
+	`, id, input.BusinessID, input.BranchID, input.SupplierID, input.OrderNumber, input.Notes, input.UserID)
+	if err != nil || result.RowsAffected() == 0 {
 		return uuid.Nil, ErrPurchaseOrderConflict
 	}
 	for _, line := range input.Items {
