@@ -68,6 +68,9 @@ export const PosPage: React.FC = () => {
   const [shiftSummary, setShiftSummary] = useState<{
     expected: number;
   } | null>(null);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>(
+    {},
+  );
 
   const [qrisStatus, setQrisStatus] = useState<"idle" | "pending" | "paid">(
     "idle",
@@ -481,9 +484,38 @@ export const PosPage: React.FC = () => {
                   >
                     <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                  <span className="w-10 text-center text-sm font-mono font-bold text-[var(--text-primary)]">
-                    {item.quantity}
-                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={item.product.stock}
+                    step={1}
+                    inputMode="numeric"
+                    aria-label={`Jumlah ${item.product.name}`}
+                    value={quantityDrafts[item.product.id] ?? item.quantity}
+                    onChange={(event) =>
+                      setQuantityDrafts((drafts) => ({
+                        ...drafts,
+                        [item.product.id]: event.target.value,
+                      }))
+                    }
+                    onBlur={() => {
+                      const draft = quantityDrafts[item.product.id];
+                      if (draft !== undefined) {
+                        if (draft.trim() !== "") {
+                          updateQuantity(item.product.id, Number(draft));
+                        }
+                        setQuantityDrafts((drafts) => {
+                          const next = { ...drafts };
+                          delete next[item.product.id];
+                          return next;
+                        });
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                    className="w-14 h-10 text-center text-sm font-mono font-bold text-[var(--text-primary)] bg-transparent outline-none"
+                  />
                   <button
                     type="button"
                     onClick={() =>
