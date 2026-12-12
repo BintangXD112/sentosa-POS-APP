@@ -62,13 +62,11 @@ export const PosPage: React.FC = () => {
 
   const [completedSale, setCompletedSale] = useState<SaleDetail | null>(null);
   const [shift, setShift] = useState<any>(null);
-  const [shiftCash, setShiftCash] = useState("0");
   const [shiftLoading, setShiftLoading] = useState(true);
   const [shiftBusy, setShiftBusy] = useState(false);
   const [shiftError, setShiftError] = useState<string | null>(null);
   const [shiftSummary, setShiftSummary] = useState<{
     expected: number;
-    difference: number;
   } | null>(null);
 
   const [qrisStatus, setQrisStatus] = useState<"idle" | "pending" | "paid">(
@@ -172,10 +170,7 @@ export const PosPage: React.FC = () => {
     setShiftError(null);
     setShiftSummary(null);
     try {
-      await apiRequest("/shifts/open", {
-        method: "POST",
-        body: JSON.stringify({ opening_cash: Number(shiftCash) || 0 }),
-      });
+      await apiRequest("/shifts/open", { method: "POST" });
       await loadShift();
     } catch (e: any) {
       setShiftError(e?.message || "Gagal membuka shift.");
@@ -190,16 +185,13 @@ export const PosPage: React.FC = () => {
     try {
       const result = await apiRequest<{
         expected_cash: number;
-        cash_difference: number;
       }>("/shifts/close", {
         method: "POST",
-        body: JSON.stringify({ closing_cash: Number(shiftCash) || 0 }),
+        body: JSON.stringify({}),
       });
       setShiftSummary({
         expected: result.expected_cash,
-        difference: result.cash_difference,
       });
-      setShiftCash("0");
       await loadShift();
     } catch (e: any) {
       setShiftError(e?.message || "Gagal menutup shift.");
@@ -576,18 +568,6 @@ export const PosPage: React.FC = () => {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <label htmlFor="shift-cash" className="sr-only">
-            {shift ? "Kas tunai hasil hitung" : "Kas awal shift"}
-          </label>
-          <input
-            id="shift-cash"
-            type="number"
-            min="0"
-            value={shiftCash}
-            onChange={(e) => setShiftCash(e.target.value)}
-            className="input-field w-36 text-sm"
-            placeholder={shift ? "Kas hasil hitung" : "Kas awal"}
-          />
           {shift ? (
             <button
               type="button"
@@ -620,14 +600,10 @@ export const PosPage: React.FC = () => {
             </div>
             <div className="flex justify-between gap-4 mt-1">
               <span className="text-[var(--text-secondary)]">
-                Selisih sementara
+                Kas awal otomatis
               </span>
-              <strong
-                className={`font-mono ${Number(shiftCash || 0) - Number(shift.expected_cash || 0) === 0 ? "text-[var(--accent-text)]" : "text-[var(--warning-text)]"}`}
-              >
-                {formatIDR(
-                  Number(shiftCash || 0) - Number(shift.expected_cash || 0),
-                )}
+              <strong className="font-mono text-[var(--text-primary)]">
+                {formatIDR(shift.opening_cash || 0)}
               </strong>
             </div>
           </div>
@@ -642,8 +618,8 @@ export const PosPage: React.FC = () => {
             className="w-full text-xs text-[var(--text-secondary)]"
             role="status"
           >
-            Shift ditutup. Kas diharapkan {formatIDR(shiftSummary.expected)};{" "}
-            selisih {formatIDR(shiftSummary.difference)}.
+            Shift ditutup otomatis. Saldo kas sistem{" "}
+            {formatIDR(shiftSummary.expected)}.
           </p>
         )}
         {legacyOfflineCount > 0 && (

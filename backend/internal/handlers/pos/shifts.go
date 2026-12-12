@@ -67,33 +67,26 @@ func OpenShift(c *fiber.Ctx) error {
 	bizID := c.Locals("business_id").(uuid.UUID)
 	branchID := c.Locals("branch_id").(uuid.UUID)
 	userID := c.Locals("user_id").(uuid.UUID)
-	var req struct {
-		OpeningCash  int64  `json:"opening_cash"`
-		OpeningNotes string `json:"opening_notes"`
-	}
-	if err := c.BodyParser(&req); err != nil || req.OpeningCash < 0 {
-		return c.Status(400).JSON(fiber.Map{"error": "Saldo awal tidak valid"})
+	// Carry forward the previous shift's system balance for the shared branch drawer.
+	// A branch with no shift history starts at zero.
+	var openingCash int64
+	err := database.Pool.QueryRow(c.Context(), `SELECT COALESCE((SELECT COALESCE(expected_cash,closing_cash,opening_cash) FROM cashier_shifts WHERE business_id=$1 AND branch_id=$2 AND status='closed' ORDER BY closed_at DESC NULLS LAST LIMIT 1),0)`, bizID, branchID).Scan(&openingCash)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Gagal mengambil saldo shift sebelumnya"})
 	}
 	var id uuid.UUID
-	err := database.Pool.QueryRow(c.Context(), `INSERT INTO cashier_shifts(business_id,branch_id,user_id,opening_cash,opening_notes) VALUES($1,$2,$3,$4,$5) RETURNING id`, bizID, branchID, userID, req.OpeningCash, req.OpeningNotes).Scan(&id)
+	err = database.Pool.QueryRow(c.Context(), `INSERT INTO cashier_shifts(business_id,branch_id,user_id,opening_cash,opening_notes) VALUES($1,$2,$3,$4,$5) RETURNING id`, bizID, branchID, userID, openingCash, "Saldo otomatis dari shift sebelumnya").Scan(&id)
 	if err != nil {
 		return c.Status(409).JSON(fiber.Map{"error": "Anda masih memiliki shift aktif di cabang ini"})
 	}
-	database.LogAudit(c.Context(), bizID, &userID, "shift.open", "cashier_shift", id.String(), map[string]interface{}{"opening_cash": req.OpeningCash}, c.IP(), c.Get("User-Agent"))
-	return c.JSON(fiber.Map{"message": "Shift dibuka", "shift_id": id})
+	database.LogAudit(c.Context(), bizID, &userID, "shift.open", "cashier_shift", id.String(), map[string]interface{}{"opening_cash": openingCash}, c.IP(), c.Get("User-Agent"))
+	return c.JSON(fiber.Map{"message": "Shift dibuka", "shift_id": id, "opening_cash": openingCash})
 }
 
 func CloseShift(c *fiber.Ctx) error {
 	bizID := c.Locals("business_id").(uuid.UUID)
 	branchID := c.Locals("branch_id").(uuid.UUID)
 	userID := c.Locals("user_id").(uuid.UUID)
-	var req struct {
-		ClosingCash  int64  `json:"closing_cash"`
-		ClosingNotes string `json:"closing_notes"`
-	}
-	if err := c.BodyParser(&req); err != nil || req.ClosingCash < 0 {
-		return c.Status(400).JSON(fiber.Map{"error": "Saldo akhir tidak valid"})
-	}
 	tx, err := database.Pool.Begin(c.Context())
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal memulai penutupan shift"})
@@ -111,14 +104,17 @@ func CloseShift(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menghitung kas tunai shift"})
 	}
 	expected := opening + cashSales
-	diff := req.ClosingCash - expected
-	_, err = tx.Exec(c.Context(), `UPDATE cashier_shifts SET closing_cash=$1,expected_cash=$2,cash_difference=$3,closing_notes=$4,status='closed',closed_at=NOW() WHERE id=$5`, req.ClosingCash, expected, diff, req.ClosingNotes, id)
+	// Closing cash is the system-calculated balance. Physical cash counting is not
+	// available without a connected cash drawer/counting device.
+	closingCash := expected
+	diff := int64(0)
+	_, err = tx.Exec(c.Context(), `UPDATE cashier_shifts SET closing_cash=$1,expected_cash=$2,cash_difference=$3,closing_notes=$4,status='closed',closed_at=NOW() WHERE id=$5`, closingCash, expected, diff, "Saldo akhir otomatis dari transaksi", id)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menutup shift"})
 	}
 	if err = tx.Commit(c.Context()); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Gagal menyimpan penutupan shift"})
 	}
-	database.LogAudit(c.Context(), bizID, &userID, "shift.close", "cashier_shift", id.String(), map[string]interface{}{"closing_cash": req.ClosingCash, "expected_cash": expected, "cash_difference": diff}, c.IP(), c.Get("User-Agent"))
-	return c.JSON(fiber.Map{"message": "Shift ditutup", "expected_cash": expected, "cash_difference": diff})
+	database.LogAudit(c.Context(), bizID, &userID, "shift.close", "cashier_shift", id.String(), map[string]interface{}{"closing_cash": closingCash, "expected_cash": expected, "cash_difference": diff}, c.IP(), c.Get("User-Agent"))
+	return c.JSON(fiber.Map{"message": "Shift ditutup", "closing_cash": closingCash, "expected_cash": expected, "cash_difference": diff})
 }
